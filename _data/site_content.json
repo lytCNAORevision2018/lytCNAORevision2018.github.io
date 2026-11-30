@@ -4,7 +4,7 @@
     "siteTitle": "一只波兰立陶宛联邦球",
     "description": "欢迎来到本人的个人主页。",
     "siteUrl": "https://lytcnaorevision2018.github.io/",
-    "lastUpdated": "2026-11-22"
+    "lastUpdated": "2026-11-30"
   },
   "profile": {
     "name": "李雨桐",
@@ -12,14 +12,15 @@
     "preferredName": "Andrew Li",
     "pronouns": "他 / He/Him",
     "headline": "交通运输规划与管理方向硕士研究生",
-    "summary": "苏州大学交通运输专业本科毕业，推荐免试攻读本校交通运输工程专业交通运输规划与管理方向学术学位硕士研究生。研究方向：交通规划与管理中的数学方法。",
+    "summary": "苏州大学交通运输专业本科毕业，推荐免试攻读本校交通运输工程专业交通运输规划与管理方向学术学位硕士研究生。\n研究方向：交通规划与管理中的数学方法。",
     "motto": "东风上韶山，和谐向复兴",
     "institution": "苏州大学",
-    "location": "江苏省苏州市 / 黑龙江省佳木斯市",
+    "location": "江苏苏州 / 黑龙江佳木斯",
     "email": "twahzlixuanyuan@163.com",
     "avatar": "profile-user.jpg",
     "researchInterests": [
-      "交通规划与管理中的数学方法/Mathematical Methods in Transportation Planning and Management"
+      "交通规划与管理中的数学方法",
+      "Mathematical Methods in Transportation Planning and Management"
     ],
     "links": {
       "github": "https://github.com/lytCNAORevision2018",
@@ -213,13 +214,14 @@
     "profile": {
       "avatar": "website-profile.jpg",
       "nameEn": "Andrej Yanvaryov",
-      "summary": "",
-      "headline": "交通运输规划与管理方向硕士研究生在读",
+      "summary": "不会搞数学的交通规划方向研究生不是好的业余跆拳道运动员",
       "researchInterests": [
-        "交通规划与管理中的数学方法/Mathematical Methods in Transportation Planning and Management."
+        "交通规划与管理中的数学方法",
+        "Mathematical Methods in Transportation Planning and Management"
       ],
       "preferredName": "Andrew Li",
       "name": "一只波兰立陶宛联邦球",
+      "headline": "",
       "institution": "幻想乡铁路局八云邸调度指挥中心"
     },
     "home": {
@@ -293,7 +295,7 @@
     "text": {
       "home": {
         "preferredName": {
-          "visible": true,
+          "visible": false,
           "label": "常用英文名："
         },
         "interests": {
@@ -301,7 +303,7 @@
           "label": "研究兴趣"
         },
         "contact": {
-          "visible": true,
+          "visible": false,
           "label": "联系我"
         },
         "cv": {
@@ -347,32 +349,32 @@
       },
       "pages": {
         "projects": {
-          "visible": true,
-          "text": "科研项目、竞赛项目与实践成果。"
+          "visible": false,
+          "text": ""
         },
         "experiences": {
-          "visible": true,
-          "text": "实习、社会实践与工程实践经历。"
+          "visible": false,
+          "text": ""
         },
         "awards": {
-          "visible": true,
-          "text": "学习、科研、竞赛与社会实践相关荣誉。"
+          "visible": false,
+          "text": ""
         },
         "talks": {
-          "visible": true,
-          "text": "公开分享、课程汇报与学术讲座记录。"
+          "visible": false,
+          "text": ""
         },
         "notes": {
-          "visible": true,
-          "text": "课程笔记、习题整理与学习资料。"
+          "visible": false,
+          "text": ""
         },
         "outsideResearch": {
-          "visible": true,
-          "text": "学习科研以外的兴趣、活动与记录。"
+          "visible": false,
+          "text": ""
         },
         "cv": {
-          "visible": true,
-          "text": "教育、项目、实践与荣誉经历。"
+          "visible": false,
+          "text": ""
         }
       }
     }

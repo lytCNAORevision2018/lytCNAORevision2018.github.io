@@ -206,6 +206,23 @@
       "featured": true,
       "published": true,
       "date": "2026年"
+    },
+    {
+      "id": "notes-8ff08133-46d0-4a60-a782-ecb99a258df3",
+      "title": "关于Optimal Transport",
+      "summary": "关于Optimal Transport的一个提纲",
+      "highlights": [],
+      "tags": [],
+      "links": [],
+      "documentPages": [],
+      "featured": true,
+      "published": true,
+      "date": "",
+      "course": "",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": false
     }
   ],
   "outsideResearch": [],
@@ -295,7 +312,7 @@
     "text": {
       "home": {
         "preferredName": {
-          "visible": false,
+          "visible": true,
           "label": "常用英文名："
         },
         "interests": {
@@ -303,7 +320,7 @@
           "label": "研究兴趣"
         },
         "contact": {
-          "visible": false,
+          "visible": true,
           "label": "联系我"
         },
         "cv": {
@@ -315,7 +332,7 @@
           "label": "GitHub"
         },
         "more": {
-          "visible": false,
+          "visible": true,
           "label": "查看全部"
         }
       },

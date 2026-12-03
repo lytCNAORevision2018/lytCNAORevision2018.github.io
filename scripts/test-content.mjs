@@ -3,11 +3,13 @@ import { readFile } from "node:fs/promises";
 import { contentRevision, resolvedWebsiteProfile, resolvedWebsiteText, websiteTextDefaults, sectionKeys, documentItems, documentOwner, toPublishedContent, validateContent } from "../tools/site-manager/lib/content.mjs";
 import { createItemId, normalizeLegacyItemIds } from "../tools/site-manager/public/item-ids.mjs";
 import { parseTags, taxonomyTerms, matchesTaxonomy } from "../tools/site-manager/public/content-taxonomy.mjs";
+import { contentTestFixture } from "./content-test-fixture.mjs";
 
 const source = JSON.parse(await readFile(new URL("../_data/site_content.json", import.meta.url), "utf8"));
 
+// Use a stable baseline for rule tests. The current site content is checked separately.
 function copy() {
-  return structuredClone(source);
+  return contentTestFixture();
 }
 
 function expectError(content, pattern) {
@@ -75,6 +77,9 @@ assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校
 {
   const content = copy();
   assert.ok(!Object.hasOwn(toPublishedContent(content, "2026-12-03"), "cvDocuments"), "旧版资料不被强制插入简历附件");
+  content.cvDocuments = [];
+  assert.deepEqual(validateContent(content), [], "管理器保存的空简历附件列表合法");
+  assert.deepEqual(toPublishedContent(content, "2026-12-03").cvDocuments, [], "空简历附件列表应保留，不能误判为旧版迁移失败");
   content.profile.jobIntention = "研究助理 / 数据分析\n苏州 / 上海";
   const note = content.notes[0] || {id:"cv-note",title:"笔记",published:true,featured:false,highlights:[],tags:[],links:[]};
   if (!content.notes.length) content.notes.push(note);

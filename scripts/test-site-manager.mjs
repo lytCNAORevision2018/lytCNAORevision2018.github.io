@@ -807,8 +807,74 @@ async function testCvDocumentPublication(root) {
   }
 }
 
+async function testPendingCandidateAfterCodeUpdate(root) {
+  for (const recoveryMode of ["api", "cli", "conflict"]) {
+    const remoteContentChanged = recoveryMode === "conflict";
+    const scenarioRoot = join(root, `pending-code-update-${recoveryMode}`);
+    await mkdir(scenarioRoot, { recursive: true });
+    const scenario = await createScenario(scenarioRoot);
+    const manager = await startManager(scenario, scenarioRoot);
+    try {
+      const initial = await manager.request("/api/content");
+      const content = structuredClone(initial.payload.content);
+      content.profile.motto = "保留这次已经确认的待发布资料";
+      const saved = await manager.request("/api/content", {method:"PUT",body:{content,baseRevision:initial.payload.revision,baseCommit:initial.payload.baseCommit}});
+      assert.equal(saved.status,200,JSON.stringify(saved.payload));
+      const first = await manager.request("/api/publish", {method:"POST",body:{revision:saved.payload.revision}});
+      assert.equal(first.status,503,JSON.stringify(first.payload));
+      const candidate = await assertCandidateState(scenario);
+      const receiptPath = join(scenario.repository,".site-manager","pending-publish.json");
+      const receiptBefore = await readFile(receiptPath);
+      const updater = join(scenarioRoot,"code-updater");
+      await run("git",["clone",scenario.origin,updater],{cwd:scenarioRoot});
+      await git(updater,["config","user.name","Code Update Test"]);
+      await git(updater,["config","user.email","code-update@example.invalid"]);
+      if (remoteContentChanged) {
+        const target = join(updater,"_data","site_content.json");
+        const remoteContent = JSON.parse(await readFile(target,"utf8"));
+        remoteContent.profile.motto = "另一处更新的资料，不允许覆盖";
+        await writeFile(target,JSON.stringify(remoteContent,null,2)+"\n");
+        await git(updater,["add","_data/site_content.json"]);
+      } else {
+        await writeFile(join(updater,"scripts","test-content.mjs"),"\n// Isolated code-only update\n",{flag:"a"});
+        await git(updater,["add","scripts/test-content.mjs"]);
+      }
+      await git(updater,["commit","-m","Remote update after failed candidate"]);
+      await git(updater,["push","origin","master"]);
+      const newBase = await remoteMaster(scenario);
+      if (recoveryMode === "cli") {
+        const result = await run(process.execPath,[join(sourceRepository,"tools/site-manager/server.mjs"),"--recover-pending-code-update",scenario.repository],{cwd:scenarioRoot});
+        const recovered = JSON.parse(result.stdout);
+        assert.equal(recovered.recovered,true);
+        assert.equal(recovered.baseCommit,newBase);
+        assert.equal(recovered.published,false,"安装恢复命令不得自动公开内容");
+      }
+      const retry = await manager.request("/api/publish", {method:"POST",body:{revision:saved.payload.revision}});
+      if (remoteContentChanged) {
+        assert.equal(retry.status,409,JSON.stringify(retry.payload));
+        assert.equal((await git(scenario.repository,["rev-parse","HEAD"])).stdout,candidate.head);
+        assert.deepEqual(await readFile(receiptPath),receiptBefore,"远端资料冲突时保留原候选收据");
+      } else {
+        assert.equal(retry.status,503,JSON.stringify(retry.payload));
+        assert.match(retry.payload.message,/origin|GitHub/i,"代码更新后应恢复至正常候选云端门禁");
+        scenario.baseCommit = newBase;
+        const recovered = await assertCandidateState(scenario);
+        assert.notEqual(recovered.head,candidate.head);
+        assert.equal(recovered.receipt.publishedRevision,candidate.receipt.publishedRevision,"恢复不得改动已经确认的内容");
+        const current = await manager.request("/api/content");
+        assert.deepEqual(current.payload.content,content,"草稿所有字段保持一致");
+        assert.equal(current.payload.baseCommit,newBase);
+      }
+      assert.equal(await remoteMaster(scenario),newBase,"恢复测试不能自动推进公开分支");
+      assert.deepEqual(await validationBranches(scenario),[]);
+    } finally { await manager.stop(); }
+  }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), "site-manager-integration-"));
 try {
+  await testPendingCandidateAfterCodeUpdate(temporaryRoot);
+  console.log("代码更新后的待发布候选恢复及远端内容冲突保护测试通过。");
   await testReadingAndPracticeDocuments(temporaryRoot);
   console.log("课程 / 博客独立页、实践 PDF、外部 PDF、LaTeX 预览、公开过滤与回滚测试通过。");
   await testLegacyItemIds(temporaryRoot);

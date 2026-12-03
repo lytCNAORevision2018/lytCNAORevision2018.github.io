@@ -34,7 +34,12 @@ import { renderBody, syncArticleFiles } from "./lib/articles.mjs";
 
 const execFileAsync = promisify(execFile);
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = resolve(currentDirectory, "..", "..");
+// Local maintenance only: recover a verified pending candidate after a code update.
+// This command never starts an HTTP server and never publishes to master.
+const recoveryArgument = process.argv.indexOf("--recover-pending-code-update");
+const recoveryRoot = recoveryArgument >= 0 ? process.argv[recoveryArgument + 1] : undefined;
+if (recoveryArgument >= 0 && (!recoveryRoot || recoveryRoot.startsWith("--"))) throw new Error("恢复命令必须指定正式仓库目录。");
+const repositoryRoot = recoveryRoot ? resolve(recoveryRoot) : resolve(currentDirectory, "..", "..");
 const publicDirectory = resolve(currentDirectory, "public");
 const publishedContentPath = resolve(repositoryRoot, "_data", "site_content.json");
 const localStateDirectory = resolve(repositoryRoot, ".site-manager");
@@ -1023,8 +1028,9 @@ async function verifyCandidateForContent(baseCommit, bootstrapMode, expectedPubl
   return receipt;
 }
 
-async function recordPendingCandidate(baseCommit, bootstrapMode) {
+async function recordPendingCandidate(baseCommit, bootstrapMode, expectedCommit) {
   const commit = await currentHeadCommit();
+  if (expectedCommit) await assertHeadCommit(expectedCommit);
   const publishedRevision = await committedPublicContentRevision(commit);
   await mkdir(localStateDirectory, { recursive: true });
   await atomicWrite(pendingPublishPath, `${JSON.stringify({
@@ -1088,7 +1094,70 @@ async function stageableManagedPaths(allowedPaths) {
   return paths;
 }
 
-async function ensurePublishState() {
+async function recoverPendingCodeUpdate(remoteCommit, expectedBaseCommit, allowedPaths, status) {
+  const receipt = await verifyPendingCandidate(expectedBaseCommit, false);
+  if (status.changes.length) throw clientError("待发布候选恢复前仓库必须保持干净；草稿已保留。", 409);
+  try {
+    await git(["merge-base", "--is-ancestor", expectedBaseCommit, remoteCommit]);
+  } catch {
+    throw clientError("远端历史不再基于原候选基准，已停止恢复。", 409);
+  }
+  const remoteDelta = await managedTreeDelta(expectedBaseCommit, remoteCommit, allowedPaths);
+  const { stdout: remotePaths } = await git([
+    "log", "--format=", "--name-only", "-z", "--diff-merges=first-parent", "--no-renames",
+    `${expectedBaseCommit}..${remoteCommit}`, "--", ...allowedPaths
+  ]);
+  if (remoteDelta || remotePaths) {
+    throw clientError("云端受管内容已变化；原候选和草稿保持不变，请人工核对后再发布。", 409);
+  }
+
+  const originalDelta = await managedTreeDelta(expectedBaseCommit, receipt.commit, allowedPaths);
+  await ensureManagedCommitRange(expectedBaseCommit, receipt.commit, allowedPaths);
+  const originalState = await snapshotOptionalFiles([pendingPublishPath, draftPath]);
+  const recoveryBackup = resolve(localStateDirectory, `pending-recovery-${receipt.commit.slice(0, 12)}.json`);
+  await atomicWrite(recoveryBackup, `${JSON.stringify({
+    originalCommit: receipt.commit,
+    receipt: originalState.get(pendingPublishPath).toString("utf8"),
+    draft: originalState.get(draftPath)?.toString("utf8")
+  }, null, 2)}\n`);
+  await assertHeadCommit(receipt.commit, "恢复前本地候选发生变化，已停止恢复。");
+  let recovered;
+  try {
+    await git(["rebase", "--no-update-refs", "--no-autostash", "--onto", remoteCommit, expectedBaseCommit]);
+    recovered = await currentHeadCommit();
+    await ensureManagedCommitRange(remoteCommit, recovered, allowedPaths);
+    if (await managedTreeDelta(remoteCommit, recovered, allowedPaths) !== originalDelta
+      || await committedPublicContentRevision(recovered) !== receipt.publishedRevision) {
+      throw clientError("恢复后的资料与原候选不一致，已停止发布。", 409);
+    }
+    await recordPendingCandidate(remoteCommit, false, recovered);
+    await verifyPendingCandidate(remoteCommit, false);
+    await updateDraftBaseCommit(remoteCommit);
+  } catch (error) {
+    try {
+      if (recovered) {
+        const current = await gitStatus();
+        await assertHeadCommit(recovered);
+        if (current.branch !== "master" || current.changes.length) throw new Error("本地分支或文件已变化");
+        await git(["reset", "--keep", receipt.commit]);
+        await restoreOptionalFiles(originalState);
+      } else {
+        const current = await currentHeadCommit();
+        if (current !== receipt.commit || await exists(resolve(repositoryRoot, ".git", "rebase-merge"))
+          || await exists(resolve(repositoryRoot, ".git", "rebase-apply"))) {
+          await git(["rebase", "--abort"]);
+        }
+        await assertHeadCommit(receipt.commit);
+      }
+    } catch (rollbackError) {
+      error.message += `\n自动恢复失败：${rollbackError.message}。原候选与草稿的备份位于 ${recoveryBackup}。`;
+    }
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
+async function ensurePublishState({pendingBaseCommit} = {}) {
   const gitDirectory = resolve(repositoryRoot, ".git");
   const blockers = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "index.lock", "rebase-apply", "rebase-merge"];
   for (const blocker of blockers) {
@@ -1111,13 +1180,19 @@ async function ensurePublishState() {
     throw error;
   }
   let pendingCandidate;
+  let recoveredBaseCommit;
   if (status.ahead > 0) {
+    if (status.behind > 0 && pendingBaseCommit && !bootstrapMode) {
+      await recoverPendingCodeUpdate(remoteCommit,pendingBaseCommit,allowedPaths,status);
+      status=await gitStatus({requireDivergence:true});
+      recoveredBaseCommit=remoteCommit;
+    }
     await ensureManagedCommitRange("origin/master", "HEAD", allowedPaths);
     pendingCandidate = await verifyPendingCandidate(remoteCommit, bootstrapMode);
   } else {
     await rm(pendingPublishPath, { force: true }).catch(() => undefined);
   }
-  return { ...status, remoteCommit, bootstrapMode, allowedPaths, pendingCandidate };
+  return { ...status, remoteCommit, bootstrapMode, allowedPaths, pendingCandidate, recoveredBaseCommit };
 }
 
 function shanghaiDate() {
@@ -1286,11 +1361,11 @@ async function restorePublishState(snapshot) {
 }
 
 async function publishContent(content, commitMessage, baseCommit) {
-  const initialStatus = await ensurePublishState();
+  const initialStatus = await ensurePublishState({pendingBaseCommit:baseCommit});
   const headBeforeFetch = await currentHeadCommit();
   const remoteCommit = initialStatus.remoteCommit;
   const allowedPaths = initialStatus.allowedPaths;
-  const expectedBase = baseCommit || headBeforeFetch;
+  const expectedBase = initialStatus.recoveredBaseCommit || baseCommit || headBeforeFetch;
   if (remoteCommit !== expectedBase) {
     const error = new Error("云端内容已在本次编辑期间发生变化；旧草稿基准保持不变。请先备份草稿并人工三方核对，避免静默覆盖。");
     error.statusCode = 409;
@@ -1911,7 +1986,15 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
-if (process.argv.includes("--check-pdf-tools")) {
+if (recoveryArgument >= 0) {
+  try {
+    const working=await readWorkingContent();
+    await verifyPendingCandidate(working.baseCommit,false);
+    const status=await ensurePublishState({pendingBaseCommit:working.baseCommit});
+    if (!status.pendingCandidate || status.ahead !== 1 || status.behind !== 0) throw new Error("恢复后不是单个已核对候选，未执行发布。");
+    console.log(JSON.stringify({recovered:true,headCommit:await currentHeadCommit(),baseCommit:status.remoteCommit,published:false}));
+  } catch(error) { console.error(error.message);process.exitCode=1; }
+} else if (process.argv.includes("--check-pdf-tools")) {
   const status = await getPdfToolStatus();
   console.log(status.message);
   if (!status.available) process.exitCode = 1;

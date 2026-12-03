@@ -20,12 +20,15 @@ import {
   awardCategory,
   readingSections,
 } from "../tools/site-manager/public/content-options.mjs";
-const base = JSON.parse(
+import { contentTestFixture } from "./content-test-fixture.mjs";
+const publishedSource = JSON.parse(
   await readFile(
     new URL("../_data/site_content.json", import.meta.url),
     "utf8",
   ),
 );
+assert.deepEqual(validateContent(publishedSource), [], "当前公开内容必须通过校验");
+const base = contentTestFixture();
 const entry = (id, extra = {}) => ({
   id,
   title: "中文课程与实践",

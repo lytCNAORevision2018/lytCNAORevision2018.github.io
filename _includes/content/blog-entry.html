@@ -1,0 +1,44 @@
+{% assign item = include.item %}
+{% assign entry_section = include.section_key | downcase %}
+{% assign category = item.course | strip %}
+{% assign has_reading = false %}
+{% if item.body != blank or item.documentPdf != blank or item.documentPages.size > 0 or item.readingMode == "page" %}{% assign has_reading = true %}{% endif %}
+{% if item.readingMode == "summary" or item.readingMode == "external" %}{% assign has_reading = false %}{% endif %}
+{% assign entry_route = "/notes/" %}
+{% if entry_section == "outsideresearch" %}{% assign entry_route = "/outside/" %}{% endif %}
+{% capture title_url %}{{ entry_route }}#{{ item.id }}{% endcapture %}
+{% if has_reading %}{% capture title_url %}/reading/{{ entry_section }}/{{ item.id }}/{% endcapture %}{% endif %}
+{% if item.readingMode == "external" %}{% assign title_url = item.links.first.url %}{% endif %}
+{% assign first_character = title_url | slice: 0, 1 %}
+{% if first_character == "/" %}{% assign title_url = title_url | relative_url %}{% endif %}
+<div class="list__item"{% unless include.compact %} id="{{ item.id | escape }}" data-blog-entry data-blog-category="{{ category | escape }}"{% endunless %}>
+  <article class="archive__item" itemscope itemtype="https://schema.org/CreativeWork">
+    {% if include.compact %}<h3 class="archive__item-title content-entry__title" itemprop="headline">{% else %}<h2 class="archive__item-title content-entry__title" itemprop="headline">{% endif %}<a href="{{ title_url | escape }}"{% if title_url contains "://" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ item.title | escape }}</a>{% if include.compact %}</h3>{% else %}</h2>{% endif %}
+    {% assign entry_date = item.period | default: item.date %}
+    {% if entry_date != blank %}<p class="page__meta content-entry__date">{{ entry_date | escape }}</p>{% endif %}
+    {% unless include.compact %}
+      <p class="page__taxonomy blog-feed__category">
+        {% if category != blank %}
+          {% capture category_anchor %}{% include content/taxonomy-anchor.html term=category %}{% endcapture %}
+          {% assign category_url = site.category_archive.path | append: "#" | append: category_anchor %}
+          <a class="page__taxonomy-item" href="{{ category_url | relative_url | escape }}">{{ category | escape }}</a>
+        {% else %}<span>未分类</span>{% endif %}
+      </p>
+    {% endunless %}
+    {% if item.summary != blank %}<p class="archive__item-excerpt content-entry__summary" itemprop="description">{{ item.summary | escape }}</p>{% endif %}
+    {% unless include.compact %}
+      {% if item.tags.size > 0 %}
+        <ul class="content-entry__tags" aria-label="标签">
+          {% for tag in item.tags %}{% assign tag_name = tag | strip %}{% if tag_name != blank %}
+            {% capture tag_anchor %}{% include content/taxonomy-anchor.html term=tag_name %}{% endcapture %}
+            {% assign tag_url = site.tag_archive.path | append: "#" | append: tag_anchor %}
+            <li data-blog-tag="{{ tag_name | escape }}"><a href="{{ tag_url | relative_url | escape }}" class="page__taxonomy-item" rel="tag">{{ tag_name | escape }}</a></li>
+          {% endif %}{% endfor %}
+        </ul>
+      {% endif %}
+      {% if item.links.size > 0 %}<div class="content-entry__links">{% for link in item.links %}<a href="{{ link.url | escape }}"{% if link.url contains "://" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.label | escape }}</a>{% endfor %}</div>{% endif %}
+      {% if has_reading %}<p class="content-entry__read"><a href="{{ title_url | escape }}">阅读全文与资料 →</a></p>{% endif %}
+      {% if has_reading == false %}{% include content/document.html item=item %}{% endif %}
+    {% endunless %}
+  </article>
+</div>

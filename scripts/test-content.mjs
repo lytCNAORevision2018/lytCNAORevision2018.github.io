@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { contentRevision, resolvedWebsiteProfile, resolvedWebsiteText, websiteTextDefaults, sectionKeys, toPublishedContent, validateContent } from "../tools/site-manager/lib/content.mjs";
 import { createItemId, normalizeLegacyItemIds } from "../tools/site-manager/public/item-ids.mjs";
+import { parseTags, taxonomyTerms, matchesTaxonomy } from "../tools/site-manager/public/content-taxonomy.mjs";
 
 const source = JSON.parse(await readFile(new URL("../_data/site_content.json", import.meta.url), "utf8"));
 
@@ -15,6 +16,29 @@ function expectError(content, pattern) {
 }
 
 assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校验");
+
+{
+  assert.deepEqual(parseTags(" 最优传输，习题;最优传输；LaTeX\nC++ "), ["最优传输", "习题", "LaTeX", "C++"]);
+  const items = [
+    { course: " 概率论 ", tags: ["习题", "LaTeX", "习题"] },
+    { course: "", tags: [] },
+    { tags: ["C++", "C#", "<script>"] },
+    { course: "最优传输", tags: ["LaTeX"] }
+  ];
+  assert.deepEqual(taxonomyTerms(items), { courses: ["概率论", "最优传输"], tags: ["习题", "LaTeX", "C++", "C#", "<script>"] });
+  assert.equal(items.filter(item => matchesTaxonomy(item, {course: ""})).length, 2, "旧条目能按未分类筛选");
+  assert.equal(items.filter(item => matchesTaxonomy(item, {tag: "LaTeX"})).length, 2);
+  assert.equal(items.filter(item => matchesTaxonomy(item, {course: "最优传输", tag: "LaTeX"})).length, 1, "分类与标签取交集");
+  assert.equal(items.filter(item => matchesTaxonomy(item, {course: "概率论", tag: "C++"})).length, 0);
+  assert.equal(items.filter(item => matchesTaxonomy(item, {course: null, tag: null})).length, 4);
+  const content = copy();
+  content.notes.push({id:"tag-validation", title:"标签校验", published:false, featured:false, highlights:[], tags:[null], links:[]});
+  expectError(content, /每个标签必须是文字/);
+  content.notes.at(-1).tags = ["最优传输", "C++", "C#", "<script>"];
+  assert.deepEqual(validateContent(content), []);
+  content.notes.at(-1).published = true;
+  assert.deepEqual(toPublishedContent(content).notes.at(-1).tags, content.notes.at(-1).tags, "标签名称与字符原样保留，渲染时转义");
+}
 
 {
   const content = copy();

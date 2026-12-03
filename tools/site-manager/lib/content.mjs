@@ -146,12 +146,14 @@ for (const section of sectionDefinitions) {
   if (section.key === "awards") section.fields.splice(1, 0, {name:"category",label:"分类",type:"select",options:awardCategories});
   if (!readingSections.includes(section.key)) continue;
   section.fields.push(
-    {name:"course",label:section.key === "outsideResearch" ? "博客分类" : "所属课程 / 专题",type:"text",placeholder:"可留空；同名专题会在目录中归组"},
+    {name:"course",label:"分类 / 专题",type:"text",placeholder:"例如：最优传输、课程笔记、随笔；可选已有分类或自行填写"},
     {name:"readingMode",label:"标题打开方式",type:"select",options:{auto:"自动：有正文或附件时打开独立页",page:"始终打开独立内容页",external:"跳转到下方第一个资料链接",summary:"只显示摘要"}},
     {name:"bodyFormat",label:"正文格式",type:"select",options:{markdown:"Markdown ＋ LaTeX 公式",latex:"LaTeX 源码 → 网页"}},
     {name:"body",label:"正文（可留空）",type:"body"},
     {name:"showToc",label:"显示正文目录",type:"boolean"}
   );
+  const tagsField = section.fields.find(field => field.name === "tags");
+  if (tagsField) tagsField.label = "标签（可多个）";
   if (section.key !== "talks") section.fields.push({name:"documentPages",label:"附件 PDF",type:"talkPdf"});
 }
 
@@ -420,6 +422,7 @@ export function validateContent(content) {
       if (item.featured === true && item.published !== true) errors.push(`${path} 在首页展示时必须同时公开发布`);
       if (!Array.isArray(item.highlights)) errors.push(`${path} 的要点必须是数组`);
       if (!Array.isArray(item.tags)) errors.push(`${path} 的标签必须是数组`);
+      else if (item.tags.some(tag => typeof tag !== "string")) errors.push(`${path} 的每个标签必须是文字`);
       if (!Array.isArray(item.links)) {
         errors.push(`${path} 的链接必须是数组`);
       } else {

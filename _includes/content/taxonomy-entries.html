@@ -1,0 +1,15 @@
+{% for entry in include.entries %}
+  {% assign matches_term = false %}
+  {% if include.field == "categories" %}
+    {% assign category = entry.course | strip %}
+    {% if category == include.term %}{% assign matches_term = true %}{% endif %}
+  {% else %}
+    {% for tag in entry.tags %}
+      {% assign tag = tag | strip %}
+      {% if tag == include.term %}{% assign matches_term = true %}{% break %}{% endif %}
+    {% endfor %}
+  {% endif %}
+  {% unless matches_term %}{% continue %}{% endunless %}
+
+  {% include archive-single.html managed_item=entry section_key=include.section compact=true %}
+{% endfor %}

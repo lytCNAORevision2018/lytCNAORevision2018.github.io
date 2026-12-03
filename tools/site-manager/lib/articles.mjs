@@ -296,7 +296,13 @@ export async function articleFiles(content) {
         ? `<nav class="reading-resources" aria-label="相关资料">${item.links.map((link) => `<a href="${escapeHtml(link.url)}"${/^https?:/.test(link.url) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(link.label)}</a>`).join("")}</nav>`
         : "";
       const html = `<div class="reading-page ${section === "outsideResearch" ? "reading-page--blog" : "reading-page--course"}"><a class="reading-back" href="${sectionRoutes[section]}">← ${sectionNames[section]}</a><p class="reading-meta">${escapeHtml([item.course, item.period || item.date].filter(Boolean).join(" · "))}</p>${item.summary ? `<p class="reading-lead">${escapeHtml(item.summary)}</p>` : ""}${toc}<div class="reading-body">${rendered.html}${!item.body && item.highlights?.length ? `<ul>${item.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>` : ""}</div>${links}</div>`;
-      const front = `---\nlayout: single\nauthor_profile: true\nreading: true\ntitle: ${JSON.stringify(escapeHtml(item.title))}\ndescription: ${JSON.stringify(item.summary || item.title)}\npermalink: ${articlePath(section, item)}\n---\n`;
+      // Liquid archives take these fields from the same content used by the manager.
+      const tagValues = [...new Set((item.tags || []).filter(tag => typeof tag === "string").map(tag => tag.trim()).filter(Boolean))];
+      const category = item.course?.trim();
+      const taxonomy = section === "notes" || section === "outsideResearch"
+        ? `${tagValues.length ? `tags: ${JSON.stringify(tagValues)}\n` : ""}${category ? `categories: ${JSON.stringify([category])}\n` : ""}`
+        : "";
+      const front = `---\nlayout: single\nauthor_profile: true\nreading: true\ntitle: ${JSON.stringify(escapeHtml(item.title))}\ndescription: ${JSON.stringify(item.summary || item.title)}\npermalink: ${articlePath(section, item)}\n${taxonomy}---\n`;
       const attachment = `{% assign reading_item = site.data.site_content.${section} | where: "id", ${JSON.stringify(item.id)} | first %}\n{% include content/document.html item=reading_item %}\n`;
       result.set(
         `${section.toLowerCase()}/${item.id}/index.html`,

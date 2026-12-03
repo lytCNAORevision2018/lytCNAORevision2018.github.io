@@ -1,17 +1,18 @@
-{% include base_path %}
 {% include resolved-profile.html %}
 
-<div itemscope itemtype="https://schema.org/Person">
+<div class="author-profile" itemscope itemtype="https://schema.org/Person">
   <div class="author__avatar">
-    {% if profile_avatar and profile_avatar != "" %}
+    {% assign has_profile_photo = false %}
+    {% if profile_avatar != blank %}
+      {% assign has_profile_photo = true %}
       {% if profile_avatar contains "://" %}
-        <img src="{{ profile_avatar | escape }}" alt="{{ profile_name | escape }}" fetchpriority="high" itemprop="image" />
+        {% assign avatar_src = profile_avatar %}
       {% else %}
-        <img src="{{ profile_avatar | prepend: "/images/" | prepend: base_path }}" alt="{{ profile_name | escape }}" fetchpriority="high" itemprop="image" />
+        {% assign avatar_src = profile_avatar | prepend: "/images/" | relative_url %}
       {% endif %}
-    {% else %}
-      <div class="author__avatar-fallback" role="img" aria-label="{{ profile_name | escape }}">{{ profile_name | slice: 0 }}</div>
+      <img src="{{ avatar_src | escape }}" alt="{{ profile_name | escape }}" width="175" height="175" loading="eager" itemprop="image" data-profile-photo />
     {% endif %}
+    <div class="author__avatar-fallback" role="img" aria-label="{{ profile_name | escape }}"{% if has_profile_photo %} hidden{% endif %}>{{ profile_name | slice: 0 | escape }}</div>
   </div>
 
   <div class="author__content">
@@ -57,3 +58,4 @@
     </ul>
   </div>
 </div>
+{% if has_profile_photo %}<script defer src="{{ '/assets/js/profile-photo.js' | relative_url }}"></script>{% endif %}

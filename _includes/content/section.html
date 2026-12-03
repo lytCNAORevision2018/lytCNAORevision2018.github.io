@@ -13,7 +13,7 @@
       {% include content/award-entries.html items=items limit=include.limit %}
     {% elsif include.grouped %}
       {% assign groups = items | group_by: "course" %}
-      <div class="reading-directory{% if include.id == 'outsideResearch' %} blog-feed{% endif %}">
+      <div class="reading-directory">
       {% for group in groups %}
         {% if group.name != blank %}<h3 class="directory-group">{{ group.name | escape }}</h3>{% endif %}
         <div class="content-list">

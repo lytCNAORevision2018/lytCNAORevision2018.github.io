@@ -1,3 +1,6 @@
+{% if include.managed_item %}
+  {% include content/blog-entry.html item=include.managed_item section_key=include.section_key compact=include.compact %}
+{% else %}
 {% include base_path %}
 
 {% if post.header.teaser %}
@@ -55,3 +58,4 @@
 
   </article>
 </div>
+{% endif %}

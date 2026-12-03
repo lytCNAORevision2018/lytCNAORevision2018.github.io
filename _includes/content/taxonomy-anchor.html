@@ -1,0 +1,5 @@
+{%- comment -%}
+  Keep punctuation and case distinct across archive entries. Escape underscores
+  first so the transformed percent escapes cannot collide with literal text.
+{%- endcomment -%}
+{{- include.term | url_encode | replace: "_", "%5F" | replace: "%", "_" | prepend: "term-" -}}

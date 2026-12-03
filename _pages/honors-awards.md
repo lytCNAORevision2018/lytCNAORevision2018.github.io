@@ -6,6 +6,10 @@ author_profile: true
 redirect_from:
   - /honors-awards/
 ---
-{% assign data = site.data.site_content %}
+{% assign published_awards = site.data.site_content.awards | where: "published", true %}
 {% include content/page-intro.html key="awards" %}
-{% include content/section.html id="awards" title="荣誉与奖项" items=data.awards %}
+{% if published_awards.size > 0 %}
+  <div class="profile-section" id="section-awards">
+    {% include content/award-entries.html items=published_awards %}
+  </div>
+{% endif %}

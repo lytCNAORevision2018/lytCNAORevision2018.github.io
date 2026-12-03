@@ -1,5 +1,6 @@
 import { createItemId, normalizeLegacyItemIds } from "./item-ids.mjs";
-import { identifyLink, linkKinds, awardCategory, awardCategories } from "./content-options.mjs";
+import { identifyLink, linkKinds, awardCategory, awardCategories, readingSections } from "./content-options.mjs";
+import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mjs";
 
 (() => {
   "use strict";
@@ -36,6 +37,7 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
     websiteProfileFields: [],
     homeDefaults: [],
     textDefaults: {},
+    taxonomyFilters: {},
     dirty: false,
     busy: false,
     git: null,
@@ -360,6 +362,14 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
   function renderSection(key) {
     const definition = sectionDefinition(key);
     const items = state.content[key];
+    const hasTaxonomy = readingSections.includes(key);
+    const terms = taxonomyTerms(items);
+    const filter = state.taxonomyFilters[key] || {};
+    // An edit can rename the last item using a selected term.
+    if (filter.course && !terms.courses.includes(filter.course)) filter.course = null;
+    if (filter.tag != null && !terms.tags.includes(filter.tag)) filter.tag = null;
+    const filteredCount = hasTaxonomy ? items.filter(item => matchesTaxonomy(item, filter)).length : items.length;
+    const options = (values, selected, allLabel, unclassified = false) => `<option value="all"${selected == null ? " selected" : ""}>${allLabel}</option>${unclassified ? `<option value="unclassified"${selected === "" ? " selected" : ""}>未分类</option>` : ""}${values.map((value, index) => `<option value="${index}"${selected === value ? " selected" : ""}>${escapeHtml(value)}</option>`).join("")}`;
     const emptyAwardCategory = key === "awards" && Object.hasOwn(awardCategories, state.awardFilter) && !items.some(item => awardCategory(item) === state.awardFilter);
     editor.innerHTML = `
       <div class="section-heading">
@@ -371,12 +381,14 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
           <button class="button button--primary" type="button" data-add-item>新增${escapeHtml(definition.singular)}</button>
         </div>
       </div>
+      ${hasTaxonomy ? `<div class="taxonomy-controls" aria-label="分类与标签筛选"><label class="field"><span>分类 / 专题</span><select data-taxonomy-filter="course">${options(terms.courses, filter.course, "全部分类", true)}</select></label><label class="field"><span>标签</span><select data-taxonomy-filter="tag">${options(terms.tags, filter.tag, "全部标签")}</select></label><button class="button button--quiet" type="button" data-clear-taxonomy>清除筛选</button><p class="field-help" role="status">显示 ${filteredCount} / ${items.length} 条。编辑条目可设置一个分类和多个标签，分类与标签会随条目公开；笔记与博客同时进入网站归档。</p></div>` : ""}
       ${key === "awards" ? `<div class="award-filters" aria-label="荣誉与奖项分类"><button type="button" class="button button--secondary" data-award-filter="all" aria-pressed="${!state.awardFilter || state.awardFilter === "all"}">全部</button>${Object.entries(awardCategories).map(([category,label]) => `<button type="button" class="button button--secondary" data-award-filter="${category}" aria-pressed="${state.awardFilter === category}">${label}</button>`).join("")}</div>` : ""}
       ${emptyAwardCategory ? `<div class="empty-state">当前没有${awardCategories[state.awardFilter]}，可点击上方按钮新增。</div>` : ""}
+      ${hasTaxonomy && items.length > 0 && filteredCount === 0 ? '<div class="empty-state">没有符合当前分类与标签的条目，可清除筛选或编辑已有条目。</div>' : ""}
       ${items.length === 0 ? `<div class="empty-state">当前没有${escapeHtml(definition.label)}条目。</div>` : `
         <div class="entry-list">
           ${items.map((item, index) => `
-            <article class="entry-row"${key === "awards" && state.awardFilter && state.awardFilter !== "all" && awardCategory(item) !== state.awardFilter ? " hidden" : ""}>
+            <article class="entry-row"${(key === "awards" && state.awardFilter && state.awardFilter !== "all" && awardCategory(item) !== state.awardFilter) || (hasTaxonomy && !matchesTaxonomy(item, filter)) ? " hidden" : ""}>
               <div>
                 <h2>${escapeHtml(item.title)}</h2>
                 ${item.summary ? `<p>${escapeHtml(item.summary)}</p>` : ""}
@@ -384,7 +396,7 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
                   <span class="entry-flag ${item.published ? "entry-flag--published" : ""}">${item.published ? "公开" : "本地草稿"}</span>
                   ${item.featured ? '<span class="entry-flag">首页展示</span>' : ""}
                   ${key === "awards" ? `<span class="entry-flag">${awardCategories[awardCategory(item)]}</span>` : ""}
-                  ${item.course ? `<span class="entry-flag">${escapeHtml(item.course)}</span>` : ""}
+                  ${hasTaxonomy ? `<span class="entry-flag">分类：${escapeHtml(item.course?.trim() || "未分类")}</span>${taxonomyTerms([item]).tags.map(tag => `<span class="entry-flag"># ${escapeHtml(tag)}</span>`).join("")}` : ""}
                   ${item.period || item.date ? `<span class="entry-flag">${escapeHtml(item.period || item.date)}</span>` : ""}
                 </div>
               </div>
@@ -416,6 +428,7 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
     return {
       id: createItemId(sectionKey),
       ...(sectionKey === "awards" && Object.hasOwn(awardCategories, state.awardFilter) ? { category: state.awardFilter } : {}),
+      ...(readingSections.includes(sectionKey) && state.taxonomyFilters[sectionKey]?.course ? { course: state.taxonomyFilters[sectionKey].course } : {}),
       title: "",
       summary: "",
       highlights: [],
@@ -454,7 +467,13 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
       return `<label class="field field--wide"><span>${escapeHtml(field.label)}</span><textarea name="${escapeHtml(field.name)}" placeholder="每行一个要点">${escapeHtml((value || []).join("\n"))}</textarea></label>`;
     }
     if (field.type === "tags") {
-      return `<label class="field field--wide"><span>${escapeHtml(field.label)}</span><input name="${escapeHtml(field.name)}" type="text" value="${escapeHtml((value || []).join("，"))}" placeholder="使用逗号分隔"></label>`;
+      const suggestions = taxonomyTerms(state.content[state.editing.sectionKey]).tags;
+      const selected = Array.isArray(value) ? value : [];
+      return `<div class="field field--wide"><label class="field"><span>${escapeHtml(field.label)}</span><input name="${escapeHtml(field.name)}" type="text" value="${escapeHtml(selected.join("，"))}" placeholder="例如：概率论，习题，读书笔记" aria-describedby="tag-field-help"></label><p class="field-help" id="tag-field-help">用逗号、分号或换行分隔；同一条目可有多个标签。${suggestions.length ? "点击已有标签可添加或移除。" : "填写后即可用于分类归档和筛选。"}</p>${suggestions.length ? `<div class="tag-suggestions" aria-label="已有标签">${suggestions.map(tag => `<button class="button button--quiet" type="button" data-suggest-tag="${escapeHtml(tag)}" aria-pressed="${selected.includes(tag)}">${escapeHtml(tag)}</button>`).join("")}</div>` : ""}</div>`;
+    }
+    if (field.name === "course") {
+      const courses = taxonomyTerms(state.content[state.editing.sectionKey]).courses;
+      return `<label class="field"><span>${escapeHtml(field.label)}</span><input name="course" type="text" list="existing-categories" value="${escapeHtml(value)}" placeholder="${escapeHtml(field.placeholder || "")}" aria-describedby="course-field-help"><datalist id="existing-categories">${courses.map(course => `<option value="${escapeHtml(course)}"></option>`).join("")}</datalist><span class="field-help" id="course-field-help">每条一个分类；可直接填写新名称。留空显示“未分类”。</span></label>`;
     }
     if (field.type === "links") {
       return `<div class="field field--wide"><span>${escapeHtml(field.label)}</span><div id="link-editor" class="link-editor">${renderLinks(value || [])}</div><div><button class="button button--quiet" type="button" data-add-link>添加链接</button></div></div>`;
@@ -516,7 +535,10 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
       if (field.type === "boolean") { item[field.name] = formData.get(field.name) === "on"; continue; }
       const raw = field.type === "body" ? String(formData.get(field.name) || "") : String(formData.get(field.name) || "").trim();
       if (field.type === "lines") item[field.name] = raw ? raw.split(/\r?\n/).map((value) => value.trim()).filter(Boolean) : [];
-      else if (field.type === "tags") item[field.name] = raw ? [...new Set(raw.split(/[，,]/).map((value) => value.trim()).filter(Boolean))] : [];
+      else if (field.type === "tags") {
+        const existing = Array.isArray(item[field.name]) ? item[field.name] : [];
+        item[field.name] = raw === existing.join("，").trim() ? existing : parseTags(raw);
+      }
       else item[field.name] = raw;
     }
     item.links = [...itemFormFields.querySelectorAll(".link-row")].map((row) => ({
@@ -1045,6 +1067,16 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
 
   editor.addEventListener("change", (event) => {
     if (state.busy) return;
+    if (event.target.dataset.taxonomyFilter) {
+      const field = event.target.dataset.taxonomyFilter;
+      const terms = taxonomyTerms(state.content[state.activeSection]);
+      const value = event.target.value;
+      const filter = state.taxonomyFilters[state.activeSection] ||= {};
+      filter[field] = value === "all" ? null : value === "unclassified" ? "" : (field === "course" ? terms.courses : terms.tags)[Number(value)];
+      renderSection(state.activeSection);
+      editor.querySelector(`[data-taxonomy-filter="${field}"]`)?.focus();
+      return;
+    }
     if (event.target.dataset.syncField) {
       const key = event.target.dataset.syncField;
       const overrides = websiteSettings().profile;
@@ -1059,6 +1091,12 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
 
   editor.addEventListener("click", (event) => {
     if (state.busy) return;
+    if (event.target.closest("[data-clear-taxonomy]")) {
+      state.taxonomyFilters[state.activeSection] = {};
+      renderSection(state.activeSection);
+      editor.querySelector('[data-taxonomy-filter="course"]')?.focus();
+      return;
+    }
     const awardFilter = event.target.closest("[data-award-filter]");
     if(awardFilter) { state.awardFilter = awardFilter.dataset.awardFilter; renderSection("awards"); return; }
     if (event.target.closest("[data-remove-website-avatar]")) {
@@ -1110,6 +1148,14 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
 
   itemForm.addEventListener("click", (event) => {
     if (state.editing?.uploading) { event.preventDefault(); return; }
+    const suggestion = event.target.closest("[data-suggest-tag]");
+    if (suggestion) {
+      const input = itemForm.elements.tags;
+      const tags = parseTags(input.value), tag = suggestion.dataset.suggestTag;
+      input.value = (tags.includes(tag) ? tags.filter(value => value !== tag) : [...tags, tag]).join("，");
+      itemForm.querySelectorAll('[data-suggest-tag]').forEach(button => button.setAttribute('aria-pressed', String(parseTags(input.value).includes(button.dataset.suggestTag))));
+      return;
+    }
     if(event.target.closest("[data-preview-body]")) previewBody();
     if(event.target.closest("[data-body-template]")) {
       const source = document.querySelector("#body-source");
@@ -1138,6 +1184,7 @@ import { identifyLink, linkKinds, awardCategory, awardCategories } from "./conte
   });
 
   itemForm.addEventListener("input", (event) => {
+    if (event.target.name === "tags") itemForm.querySelectorAll('[data-suggest-tag]').forEach(button => button.setAttribute('aria-pressed', String(parseTags(event.target.value).includes(button.dataset.suggestTag))));
     const row = event.target.closest(".link-row");
     if(row) row.querySelector("[data-link-detected]").textContent = identifyLink(row.querySelector('[name="link-url"]').value,row.querySelector('[name="link-kind"]').value).label;
     if(event.target.name === "body" || event.target.name === "bodyFormat") { const preview=document.querySelector("#body-preview");if(preview)preview.hidden=true; }

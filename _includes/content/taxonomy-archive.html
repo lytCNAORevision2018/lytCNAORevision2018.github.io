@@ -1,0 +1,37 @@
+<nav class="blog-feed__archives" aria-label="返回栏目"><a href="{{ '/notes/' | relative_url }}">笔记与习题</a><a href="{{ '/outside/' | relative_url }}">科研学习以外</a></nav>
+{% assign note_entries = site.data.site_content.notes | where: "published", true %}
+{% assign blog_entries = site.data.site_content.outsideResearch | where: "published", true %}
+{% assign managed_entries = note_entries | concat: blog_entries %}
+{% assign native_groups = site[include.field] %}
+{% assign terms = "" | split: "" %}
+{% for group in native_groups %}
+  {% assign terms = terms | push: group[0] %}
+{% endfor %}
+{% for entry in managed_entries %}
+  {% if include.field == "categories" %}
+    {% assign category = entry.course | strip %}
+    {% if category != blank %}{% assign terms = terms | push: category %}{% endif %}
+  {% else %}
+    {% for tag in entry.tags %}
+      {% assign tag = tag | strip %}
+      {% if tag != blank %}{% assign terms = terms | push: tag %}{% endif %}
+    {% endfor %}
+  {% endif %}
+{% endfor %}
+{% assign terms = terms | uniq | sort_natural %}
+
+{% if terms.size > 0 %}
+  {% for term in terms %}
+    {% capture anchor %}{% include content/taxonomy-anchor.html term=term %}{% endcapture %}
+    <section aria-labelledby="{{ anchor }}">
+      <h2 id="{{ anchor }}" class="archive__subtitle">{{ term | escape }}</h2>
+      {% for post in native_groups[term] %}
+        {% include archive-single.html %}
+      {% endfor %}
+      {% include content/taxonomy-entries.html entries=note_entries section="notes" route="/notes/" field=include.field term=term %}
+      {% include content/taxonomy-entries.html entries=blog_entries section="outsideresearch" route="/outside/" field=include.field term=term %}
+    </section>
+  {% endfor %}
+{% else %}
+  <p>{{ include.empty_message | escape }}</p>
+{% endif %}

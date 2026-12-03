@@ -203,14 +203,21 @@ const forged = structuredClone(content);
 forged.notes.at(-1).documentPdf = forged.experiences.at(-1).documentPdf;
 assert.ok(validateContent(forged).some((e) => /不安全的原 PDF/.test(e)));
 content.outsideResearch.push(
-  entry("private-blog", { published: false, body: "不公开的博客草稿" }),
+  entry("private-blog", { published: false, body: "不公开的博客草稿", course: "私密分类", tags: ["私密标签"] }),
 );
+content.notes.at(-1).course = "最优传输与应用";
+content.notes.at(-1).tags = ["中文 标签", "C++", "C#", "<script>", "A&B"];
 const files = await articleFiles(toPublishedContent(content, "2026-11-22"));
 assert.equal(files.size, readingSections.length);
 const blog = files.get("outsideresearch/shared-id/index.html");
 assert.match(blog, /&#123;% endraw %}/);
 assert.ok(!blog.includes("{% endraw %}"));
 assert.ok(![...files.values()].some((v) => v.includes("不公开的博客草稿")));
+const noteFront = files.get("notes/shared-id/index.html").split("---\n")[1];
+assert.match(noteFront, /layout: single/);
+assert.match(noteFront, /categories: \["最优传输与应用"\]/, "管理器分类交给模板原生页脚使用");
+assert.match(noteFront, /tags: \["中文 标签","C\+\+","C#","<script>","A&B"\]/, "原生标签保留中文、空格与符号");
+assert.ok(![...files.values()].some(value => /私密分类|私密标签/.test(value)), "未公开标签不进入网页元数据");
 assert.ok(hasArticle({ readingMode: "page" }));
 assert.equal(hasArticle({ body: "正文", readingMode: "external" }), false);
 const retained = structuredClone(content);

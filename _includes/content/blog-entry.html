@@ -27,6 +27,7 @@
     {% endunless %}
     {% if item.summary != blank %}<p class="archive__item-excerpt content-entry__summary" itemprop="description">{{ item.summary | escape }}</p>{% endif %}
     {% unless include.compact %}
+      {% if item.highlights.size > 0 %}<ul class="content-entry__highlights">{% for highlight in item.highlights %}{% if highlight != blank %}<li>{{ highlight | escape }}</li>{% endif %}{% endfor %}</ul>{% endif %}
       {% if item.tags.size > 0 %}
         <ul class="content-entry__tags" aria-label="标签">
           {% for tag in item.tags %}{% assign tag_name = tag | strip %}{% if tag_name != blank %}
@@ -36,7 +37,7 @@
           {% endif %}{% endfor %}
         </ul>
       {% endif %}
-      {% if item.links.size > 0 %}<div class="content-entry__links">{% for link in item.links %}<a href="{{ link.url | escape }}"{% if link.url contains "://" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.label | escape }}</a>{% endfor %}</div>{% endif %}
+      {% if item.links.size > 0 %}<div class="content-entry__links">{% for link in item.links %}<a href="{{ link.url | escape }}"{% if link.url contains "://" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.label | escape }}{% assign resource_kind = link.resolvedKind | default: link.kind %}{% if resource_kind == "web" %}{% elsif resource_kind and resource_kind != "auto" %}<span class="resource-type">{% case resource_kind %}{% when "arxiv" %}arXiv{% when "pdf" %}PDF{% when "code" %}代码{% when "video" %}视频{% endcase %}</span>{% elsif link.url contains "arxiv.org/" %}<span class="resource-type">arXiv</span>{% elsif link.url contains ".pdf" %}<span class="resource-type">PDF</span>{% endif %}</a>{% endfor %}</div>{% endif %}
       {% if has_reading %}<p class="content-entry__read"><a href="{{ title_url | escape }}">阅读全文与资料 →</a></p>{% endif %}
       {% if has_reading == false %}{% include content/document.html item=item %}{% endif %}
     {% endunless %}

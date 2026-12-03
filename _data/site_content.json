@@ -4,7 +4,7 @@
     "siteTitle": "一只波兰立陶宛联邦球",
     "description": "欢迎来到本人的个人主页。",
     "siteUrl": "https://lytcnaorevision2018.github.io/",
-    "lastUpdated": "2026-11-30"
+    "lastUpdated": "2026-12-03"
   },
   "profile": {
     "name": "李雨桐",
@@ -34,7 +34,7 @@
   "education": [
     {
       "id": "suda-master-2026",
-      "title": "学术学位硕士研究生",
+      "title": "全日制统招非定向学术学位硕士研究生",
       "institution": "苏州大学",
       "department": "轨道交通学院",
       "period": "2026.09 - 2029.06（预计）",
@@ -50,7 +50,7 @@
     },
     {
       "id": "suda-bachelor-2022",
-      "title": "本科",
+      "title": "全日制统招非定向本科",
       "institution": "苏州大学",
       "department": "轨道交通学院",
       "period": "2022.09 - 2026.06",
@@ -223,9 +223,91 @@
       "bodyFormat": "markdown",
       "body": "",
       "showToc": false
+    },
+    {
+      "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
+      "title": "关于凸优化的几点提纲",
+      "summary": "关于Convex Optimization的几点提纲",
+      "highlights": [],
+      "tags": [],
+      "links": [],
+      "documentPages": [],
+      "featured": true,
+      "published": true,
+      "date": "",
+      "showInCv": false,
+      "course": "",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true
     }
   ],
-  "outsideResearch": [],
+  "outsideResearch": [
+    {
+      "id": "outsideresearch-mwr41v1w",
+      "title": "关于中文虚拟歌手",
+      "summary": "暂略，待补充。",
+      "highlights": [
+        "暂略，待补充。"
+      ],
+      "tags": [
+        "中文虚拟歌手"
+      ],
+      "links": [],
+      "documentPages": [],
+      "featured": false,
+      "published": true,
+      "date": "2026年11月22日",
+      "course": "中文虚拟歌手",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true
+    },
+    {
+      "id": "outsideresearch-mwr43lfw",
+      "title": "关于考试不考的数学",
+      "summary": "暂略，待补充。",
+      "highlights": [
+        "暂略，待补充。"
+      ],
+      "tags": [
+        "数学"
+      ],
+      "links": [],
+      "documentPages": [],
+      "featured": false,
+      "published": true,
+      "date": "2026年11月22日",
+      "course": "数学",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true
+    },
+    {
+      "id": "outsideresearch-mwr443ho",
+      "title": "关于体育运动",
+      "summary": "暂略，待补充。",
+      "highlights": [
+        "暂略，待补充。"
+      ],
+      "tags": [
+        "体育运动"
+      ],
+      "links": [],
+      "documentPages": [],
+      "featured": false,
+      "published": true,
+      "date": "",
+      "course": "体育运动",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true
+    }
+  ],
   "skills": [],
   "website": {
     "profile": {
@@ -295,7 +377,7 @@
           "key": "outsideResearch",
           "title": "科研学习以外",
           "description": "",
-          "visible": false,
+          "visible": true,
           "source": "featured",
           "limit": 3
         },
@@ -395,5 +477,6 @@
         }
       }
     }
-  }
+  },
+  "cvDocuments": []
 }

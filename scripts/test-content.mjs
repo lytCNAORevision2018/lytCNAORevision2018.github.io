@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { contentRevision, resolvedWebsiteProfile, resolvedWebsiteText, websiteTextDefaults, sectionKeys, toPublishedContent, validateContent } from "../tools/site-manager/lib/content.mjs";
+import { contentRevision, resolvedWebsiteProfile, resolvedWebsiteText, websiteTextDefaults, sectionKeys, documentItems, documentOwner, toPublishedContent, validateContent } from "../tools/site-manager/lib/content.mjs";
 import { createItemId, normalizeLegacyItemIds } from "../tools/site-manager/public/item-ids.mjs";
 import { parseTags, taxonomyTerms, matchesTaxonomy } from "../tools/site-manager/public/content-taxonomy.mjs";
 
@@ -60,6 +60,7 @@ assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校
   const ids = new Set();
   const content = copy();
   for (const key of sectionKeys) {
+    content[key] ||= [];
     for (let index = 0; index < 100; index += 1) {
       const id = createItemId(key);
       assert.match(id, /^[a-z0-9][a-z0-9-]{0,63}$/, `${key} 自动生成的编号必须通过统一校验`);
@@ -69,6 +70,41 @@ assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校
     content[key].push({ id: createItemId(key), title: "自动编号测试", published: false, featured: false, highlights: [], tags: [], links: [] });
   }
   assert.deepEqual(validateContent(content), []);
+}
+
+{
+  const content = copy();
+  assert.ok(!Object.hasOwn(toPublishedContent(content, "2026-12-03"), "cvDocuments"), "旧版资料不被强制插入简历附件");
+  content.profile.jobIntention = "研究助理 / 数据分析\n苏州 / 上海";
+  const note = content.notes[0] || {id:"cv-note",title:"笔记",published:true,featured:false,highlights:[],tags:[],links:[]};
+  if (!content.notes.length) content.notes.push(note);
+  note.showInCv = true;
+  const resume = { id: "cv-document", title: "PDF 简历", published: false, featured: false, highlights: [], tags: [], links: [], documentMode: "pdf", documentPdf: `/images/talk-documents/${documentOwner("cvDocuments", "cv-document")}/doc-0123456789abcdefabcd/document.pdf`, documentPages: [] };
+  content.cvDocuments = [resume];
+  assert.deepEqual(validateContent(content), []);
+  assert.deepEqual(toPublishedContent(content, "2026-12-03").cvDocuments, [], "简历PDF草稿不能公开");
+  resume.published = true;
+  const published = toPublishedContent(content, "2026-12-03");
+  assert.equal(published.profile.jobIntention, content.profile.jobIntention);
+  assert.equal(published.notes.find(item => item.id === note.id).showInCv, true);
+  assert.equal(published.cvDocuments[0].documentPdf, resume.documentPdf);
+  assert.equal(documentItems(published).find(item => item.id === resume.id).documentOwner, documentOwner("cvDocuments", resume.id));
+  resume.documentPdf = `/images/talk-documents/${documentOwner("notes", "cv-document")}/doc-0123456789abcdefabcd/document.pdf`;
+  expectError(content, /不安全的原 PDF/);
+  resume.documentPdf = "";
+  expectError(content, /先上传简历 PDF/);
+  resume.documentPages = { page: "malformed" };
+  expectError(content, /讲义页必须是数组/);
+  resume.documentPages = [];
+  resume.published = false;
+  content.cvDocuments.push({...resume,id:"cv-document-two"});
+  expectError(content, /最多保留一份/);
+  content.cvDocuments.pop();
+  note.showInCv = "on";
+  expectError(content, /简历展示开关/);
+  note.showInCv = false;
+  content.profile.jobIntention = ["意向"];
+  expectError(content, /求职意向必须是文字/);
 }
 
 {

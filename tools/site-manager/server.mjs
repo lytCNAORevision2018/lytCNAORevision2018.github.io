@@ -29,7 +29,7 @@ import {
   validateContent
 } from "./lib/content.mjs";
 import { normalizeLegacyItemIds } from "./public/item-ids.mjs";
-import { readingSections } from "./public/content-options.mjs";
+import { readingSections, documentSections } from "./public/content-options.mjs";
 import { renderBody, syncArticleFiles } from "./lib/articles.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -1767,7 +1767,7 @@ async function handleApi(request, response, pathname) {
 
   if (request.method === "POST" && pathname === "/api/talk-document") {
     const body = await readBody(request);
-    if(!readingSections.includes(body.sectionKey || "talks") || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.itemId || "")) throw clientError("附件所属栏目或条目不正确。");
+    if(!documentSections.includes(body.sectionKey || "talks") || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.itemId || "")) throw clientError("附件所属栏目或条目不正确。");
     body.itemId = documentOwner(body.sectionKey || "talks",body.itemId);
     const result = await enqueue(async () => {
       const current = await readWorkingContent();
@@ -1801,7 +1801,7 @@ async function handleApi(request, response, pathname) {
 
   if (request.method === "POST" && pathname === "/api/talk-document/remove") {
     const body = await readBody(request);
-    if(!readingSections.includes(body.sectionKey || "talks") || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.itemId || "")) throw clientError("附件所属栏目或条目不正确。");
+    if(!documentSections.includes(body.sectionKey || "talks") || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.itemId || "")) throw clientError("附件所属栏目或条目不正确。");
     body.itemId = documentOwner(body.sectionKey || "talks",body.itemId);
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.itemId || "")) throw clientError("讲座条目 ID 不合法。");
     if (!/^doc-[a-f0-9]{20}$/.test(body.documentId || "")) throw clientError("讲义版本 ID 不合法。");

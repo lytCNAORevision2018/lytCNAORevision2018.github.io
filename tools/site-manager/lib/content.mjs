@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readingSections, linkKinds, identifyLink, awardCategories } from "../public/content-options.mjs";
+import { readingSections, documentSections, linkKinds, identifyLink, awardCategories } from "../public/content-options.mjs";
 
 export const websiteTextDefaults = JSON.parse(readFileSync(new URL("../../../_data/website_text.json", import.meta.url), "utf8"));
 
@@ -108,6 +108,7 @@ export const sectionDefinitions = [
       { name: "title", label: "标题", type: "text", required: true },
       { name: "date", label: "日期", type: "text" },
       { name: "summary", label: "简介", type: "textarea" },
+      { name: "showInCv", label: "在简历中展示这条笔记", type: "boolean", default: false },
       { name: "tags", label: "关键词", type: "tags" },
       { name: "links", label: "正文或下载链接", type: "links" }
     ]
@@ -137,6 +138,18 @@ export const sectionDefinitions = [
       { name: "highlights", label: "具体技能", type: "lines" },
       { name: "links", label: "相关链接", type: "links" }
     ]
+  },
+  {
+    key: "cvDocuments",
+    label: "PDF 简历",
+    singular: "PDF 简历",
+    description: "上传一份简历文件，可选原 PDF 或逐页图片；网页简历仍由共享资料自动同步。",
+    fields: [
+      { name: "title", label: "文件标题", type: "text", required: true },
+      { name: "date", label: "版本日期", type: "text" },
+      { name: "summary", label: "说明（可留空）", type: "textarea" },
+      { name: "documentPages", label: "简历 PDF", type: "talkPdf" }
+    ]
   }
 ];
 
@@ -159,7 +172,7 @@ for (const section of sectionDefinitions) {
 
 // Preserve legacy talk paths; other sections get a deterministic owner namespace.
 export const documentOwner = (section,id) => section === "talks" ? id : `entry-${createHash("sha256").update(`${section}\0${id}`).digest("hex").slice(0,32)}`;
-export const documentItems = (content) => readingSections.flatMap(section => (content[section] || []).map(item => ({...item,documentOwner:documentOwner(section,item.id)})));
+export const documentItems = (content) => documentSections.flatMap(section => (content[section] || []).map(item => ({...item,documentOwner:documentOwner(section,item.id)})));
 
 export const websiteProfileFields = [
   { key: "name", label: "展示名", required: true },
@@ -302,6 +315,7 @@ export function validateContent(content) {
 
   if (isObject(content.profile)) {
     if (!content.profile.name?.trim()) errors.push("中文姓名不能为空");
+    if (content.profile.jobIntention !== undefined && typeof content.profile.jobIntention !== "string") errors.push("求职意向必须是文字");
     if (content.profile.email && !EMAIL_PATTERN.test(content.profile.email)) errors.push("电子邮箱格式不正确");
     if (content.profile.avatar) {
       const avatar = content.profile.avatar;
@@ -384,7 +398,7 @@ export function validateContent(content) {
             else {
               const seen = new Set();
               for (const section of website.home.sections) {
-                if (!isObject(section) || !sectionKeys.includes(section.key)) { errors.push("首页模块包含未知栏目"); continue; }
+                if (!isObject(section) || !sectionKeys.includes(section.key) || section.key === "cvDocuments") { errors.push("首页模块包含未知栏目"); continue; }
                 if (seen.has(section.key)) errors.push(`首页模块重复：${section.key}`);
                 seen.add(section.key);
                 if (typeof section.title !== "string" || !section.title.trim()) errors.push("首页模块标题不能为空");
@@ -402,10 +416,12 @@ export function validateContent(content) {
 
   for (const section of sectionDefinitions) {
     const items = content[section.key];
+    if (section.key === "cvDocuments" && items === undefined) continue;
     if (!Array.isArray(items)) {
       errors.push(`${section.label} 必须是数组`);
       continue;
     }
+    if (section.key === "cvDocuments" && items.length > 1) errors.push("PDF 简历最多保留一份，请编辑替换已有文件");
     const ids = new Set();
     items.forEach((item, index) => {
       const path = `${section.label}第 ${index + 1} 项`;
@@ -437,6 +453,7 @@ export function validateContent(content) {
         });
       }
       if (section.key === "awards" && item.category !== undefined && item.category !== "award" && !Object.hasOwn(awardCategories, item.category)) errors.push(`${path} 的分类不正确；请选择荣誉称号、竞赛奖项或奖学金`);
+      if (section.key === "notes" && item.showInCv !== undefined && typeof item.showInCv !== "boolean") errors.push(`${path} 的简历展示开关必须是开关值`);
       if (readingSections.includes(section.key)) {
         if (item.body !== undefined && typeof item.body !== "string") errors.push(`${path} 的正文必须是文字`);
         if (item.bodyFormat !== undefined && !["markdown","latex"].includes(item.bodyFormat)) errors.push(`${path} 的正文格式不正确`);
@@ -444,22 +461,25 @@ export function validateContent(content) {
         if (item.readingMode === "external" && !item.links?.[0]?.url) errors.push(`${path} 选择外部阅读时需要第一个资料链接`);
         if (item.course !== undefined && typeof item.course !== "string") errors.push(`${path} 的分类必须是文字`);
         if (item.showToc !== undefined && typeof item.showToc !== "boolean") errors.push(`${path} 的目录开关不正确`);
+      }
+      if (documentSections.includes(section.key)) {
         const owner = documentOwner(section.key,item.id);
         if (item.documentMode !== undefined && !["images", "pdf"].includes(item.documentMode)) errors.push(`${path} 的讲义展示方式不正确`);
         if (item.documentPdf !== undefined && typeof item.documentPdf !== "string") errors.push(`${path} 的原 PDF 地址必须是文字`);
         if (item.documentPages !== undefined && !Array.isArray(item.documentPages)) {
           errors.push(`${path} 的讲义页必须是数组`);
         }
-        if ((item.documentPages || []).length > 80) errors.push(`${path} 的讲义最多允许 80 页`);
+        const documentPages = Array.isArray(item.documentPages) ? item.documentPages : [];
+        if (documentPages.length > 80) errors.push(`${path} 的讲义最多允许 80 页`);
         const documentIds = new Set();
         if (item.documentPdf) {
           const pdf = parseTalkDocumentPdf(item.documentPdf);
           if (!pdf || pdf.itemId !== owner) errors.push(`${path} 包含不安全的原 PDF 路径`);
           else documentIds.add(pdf.documentId);
         }
-        if (item.documentMode === "pdf" && item.documentPages?.length && !item.documentPdf) errors.push(`${path} 选择原 PDF 展示时，请先上传原文件`);
-        if (item.documentMode !== "pdf" && item.documentPdf && !item.documentPages?.length) errors.push(`${path} 选择图片展示时，请先生成页面图片`);
-        for (const [pageIndex, page] of (item.documentPages || []).entries()) {
+        if (item.documentMode === "pdf" && documentPages.length && !item.documentPdf) errors.push(`${path} 选择原 PDF 展示时，请先上传原文件`);
+        if (item.documentMode !== "pdf" && item.documentPdf && !documentPages.length) errors.push(`${path} 选择图片展示时，请先生成页面图片`);
+        for (const [pageIndex, page] of documentPages.entries()) {
           const parsed = parseTalkDocumentPage(page);
           if (!parsed || parsed.itemId !== owner || parsed.pageNumber !== pageIndex + 1) {
             errors.push(`${path} 包含不安全的讲义页路径`);
@@ -468,6 +488,10 @@ export function validateContent(content) {
           documentIds.add(parsed.documentId);
         }
         if (documentIds.size > 1) errors.push(`${path} 的讲义页面必须来自同一个转换版本`);
+        if (section.key === "cvDocuments") {
+          if (item.featured) errors.push(`${path} 请在简历页展示，不设为首页精选`);
+          if (item.published && !item.documentPdf && !documentPages.length) errors.push(`${path} 请先上传简历 PDF 再公开`);
+        }
       } else if (item.documentPages?.length || item.documentPdf || item.documentMode) {
         errors.push(`${path} 不允许附加讲义页；此栏目不支持 PDF`);
       }
@@ -486,9 +510,10 @@ export function toPublishedContent(content, date) {
   const published = structuredClone(content);
   published.meta.lastUpdated = date;
   for (const key of sectionKeys) {
+    if (published[key] === undefined && key === "cvDocuments") continue;
     published[key] = published[key].filter((item) => item.published === true);
   }
-  for (const item of sectionKeys.flatMap(key => published[key])) {
+  for (const item of sectionKeys.flatMap(key => published[key] || [])) {
     for(const link of item.links || []) link.resolvedKind = identifyLink(link.url,link.kind || "auto").kind;
     if (item.documentMode === "pdf") item.documentPages = [];
     else delete item.documentPdf;

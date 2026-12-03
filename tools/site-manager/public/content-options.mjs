@@ -5,6 +5,7 @@ export const readingSections = [
   "notes",
   "outsideResearch",
 ];
+export const documentSections = [...readingSections, "cvDocuments"];
 export const linkKinds = {
   auto: "自动识别",
   web: "网页",

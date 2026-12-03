@@ -193,6 +193,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
         ${inputField({ path: "profile.pronouns", label: "称谓" })}
         ${inputField({ path: "profile.headline", label: "当前身份", wide: true })}
         ${inputField({ path: "profile.summary", label: "个人简介", type: "textarea", wide: true })}
+        ${inputField({ path: "profile.jobIntention", label: "求职意向（可留空）", type: "textarea", wide: true, help: "发布后显示在网页简历。实习成果请在“实习与实践”栏目编辑，网页简历会同步更新。" })}
         ${inputField({ path: "profile.motto", label: "个人寄语", wide: true })}
         ${inputField({ path: "profile.institution", label: "学校或单位" })}
         ${inputField({ path: "profile.location", label: "所在地" })}
@@ -362,6 +363,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   function renderSection(key) {
     const definition = sectionDefinition(key);
     const items = state.content[key];
+    const isCvDocument = key === "cvDocuments";
     const hasTaxonomy = readingSections.includes(key);
     const terms = taxonomyTerms(items);
     const filter = state.taxonomyFilters[key] || {};
@@ -378,7 +380,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
           <p>${escapeHtml(definition.description)}</p>
         </div>
         <div class="section-heading__actions">
-          <button class="button button--primary" type="button" data-add-item>新增${escapeHtml(definition.singular)}</button>
+          ${!isCvDocument || items.length === 0 ? `<button class="button button--primary" type="button" data-add-item>新增${escapeHtml(definition.singular)}</button>` : ""}
         </div>
       </div>
       ${hasTaxonomy ? `<div class="taxonomy-controls" aria-label="分类与标签筛选"><label class="field"><span>分类 / 专题</span><select data-taxonomy-filter="course">${options(terms.courses, filter.course, "全部分类", true)}</select></label><label class="field"><span>标签</span><select data-taxonomy-filter="tag">${options(terms.tags, filter.tag, "全部标签")}</select></label><button class="button button--quiet" type="button" data-clear-taxonomy>清除筛选</button><p class="field-help" role="status">显示 ${filteredCount} / ${items.length} 条。编辑条目可设置一个分类和多个标签，分类与标签会随条目公开；笔记与博客同时进入网站归档。</p></div>` : ""}
@@ -395,14 +397,15 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
                 <div class="entry-flags">
                   <span class="entry-flag ${item.published ? "entry-flag--published" : ""}">${item.published ? "公开" : "本地草稿"}</span>
                   ${item.featured ? '<span class="entry-flag">首页展示</span>' : ""}
+                  ${key === "notes" && item.showInCv ? '<span class="entry-flag">简历展示已选</span>' : ""}
                   ${key === "awards" ? `<span class="entry-flag">${awardCategories[awardCategory(item)]}</span>` : ""}
                   ${hasTaxonomy ? `<span class="entry-flag">分类：${escapeHtml(item.course?.trim() || "未分类")}</span>${taxonomyTerms([item]).tags.map(tag => `<span class="entry-flag"># ${escapeHtml(tag)}</span>`).join("")}` : ""}
                   ${item.period || item.date ? `<span class="entry-flag">${escapeHtml(item.period || item.date)}</span>` : ""}
                 </div>
               </div>
               <div class="entry-actions">
-                <button class="button button--quiet" type="button" data-move-item="up" data-index="${index}" aria-label="上移">↑</button>
-                <button class="button button--quiet" type="button" data-move-item="down" data-index="${index}" aria-label="下移">↓</button>
+                ${isCvDocument ? "" : `<button class="button button--quiet" type="button" data-move-item="up" data-index="${index}" aria-label="上移">↑</button>
+                <button class="button button--quiet" type="button" data-move-item="down" data-index="${index}" aria-label="下移">↓</button>`}
                 <button class="button button--secondary" type="button" data-edit-item data-index="${index}">编辑</button>
                 <button class="button button--quiet button--danger" type="button" data-delete-item data-index="${index}">删除</button>
               </div>
@@ -427,6 +430,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   function newItem(sectionKey) {
     return {
       id: createItemId(sectionKey),
+      ...(sectionKey === "cvDocuments" ? { documentMode: "pdf" } : {}),
       ...(sectionKey === "awards" && Object.hasOwn(awardCategories, state.awardFilter) ? { category: state.awardFilter } : {}),
       ...(readingSections.includes(sectionKey) && state.taxonomyFilters[sectionKey]?.course ? { course: state.taxonomyFilters[sectionKey].course } : {}),
       title: "",
@@ -458,7 +462,10 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
       const selected = field.name === "category" ? awardCategory(item) : (item[field.name] ?? Object.keys(field.options)[0]);
       return `<label class="field"><span>${escapeHtml(field.label)}</span><select name="${field.name}">${Object.entries(field.options).map(([key,label])=>`<option value="${key}"${selected === key ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select></label>`;
     }
-    if (field.type === "boolean") return `<label class="toggle field--wide"><input name="${field.name}" type="checkbox"${value !== false ? " checked" : ""}>${escapeHtml(field.label)}</label>`;
+    if (field.type === "boolean") {
+      const checked = item[field.name] ?? field.default ?? true;
+      return `<label class="toggle field--wide"><input name="${field.name}" type="checkbox"${checked ? " checked" : ""}>${escapeHtml(field.label)}</label>`;
+    }
     if (field.type === "body") return `<section class="body-editor field--wide"><label class="field"><span>${escapeHtml(field.label)}</span><textarea name="body" id="body-source" maxlength="200000" rows="16" placeholder="## 第一讲&#10;正文可插入 $x^2$、独立公式、表格和资料链接。">${escapeHtml(value)}</textarea></label><div class="body-actions"><label class="button button--secondary">导入 .tex / .md<input id="body-import" type="file" accept=".tex,.md,.markdown,.txt" hidden></label><button class="button button--secondary" type="button" data-preview-body>检查阅读效果</button><button class="button button--quiet" type="button" data-body-template>插入课程 / 博客模板</button></div><p class="field-help">Markdown 支持标题、表格、代码与 LaTeX 公式。LaTeX 可导入单个 .tex；依赖外部文件、特殊宏包、TikZ 图形的工程请同时提供 PDF 或原网页链接。保存草稿会保留源码；发布独立页前会验证转换。</p><p id="body-preview-status" role="status" class="field-help"></p><div id="body-preview" class="reading-body" hidden></div></section>`;
     if (field.type === "textarea") {
       return `<label class="field field--wide"><span>${escapeHtml(field.label)}</span><textarea name="${escapeHtml(field.name)}"${field.required ? " required" : ""} placeholder="${escapeHtml(field.placeholder || "")}">${escapeHtml(value)}</textarea></label>`;
@@ -511,7 +518,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     itemFormFields.innerHTML = `
       <div class="toggle-row">
         <label class="toggle"><input name="published" type="checkbox"${item.published ? " checked" : ""}>公开发布</label>
-        <label class="toggle"><input name="featured" type="checkbox"${item.featured ? " checked" : ""}>在首页展示</label>
+        ${state.activeSection === "cvDocuments" ? "" : `<label class="toggle"><input name="featured" type="checkbox"${item.featured ? " checked" : ""}>在首页展示</label>`}
       </div>
       <div class="form-grid">
         ${definition.fields.map((field) => itemField(field, item)).join("")}
@@ -990,6 +997,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     try {
       const payload = await api("/api/content");
       state.content = payload.content;
+      state.content.cvDocuments ??= [];
       state.revision = payload.revision;
       state.baseCommit = payload.baseCommit;
       state.headCommit = payload.headCommit;
@@ -1195,7 +1203,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     if (event.target.name === "featured" && event.target.checked) {
       itemForm.elements.published.checked = true;
     }
-    if (event.target.name === "published" && !event.target.checked) {
+    if (event.target.name === "published" && !event.target.checked && itemForm.elements.featured) {
       itemForm.elements.featured.checked = false;
     }
     if (event.target.id === "talk-pdf-upload") {
@@ -1219,6 +1227,10 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     }
     if (!item.title) {
       showToast("条目标题不能为空。", "error");
+      return;
+    }
+    if (editing.sectionKey === "cvDocuments" && item.published && !item.documentPdf && !item.documentPages.length) {
+      showToast("请先上传简历 PDF，或取消勾选公开发布。", "error");
       return;
     }
     if (item.readingMode === "external" && !item.links[0]?.url) { showToast("跳转阅读需要先填写第一个资料链接。","error"); return; }

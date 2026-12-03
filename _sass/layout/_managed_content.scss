@@ -431,6 +431,8 @@ html[data-theme="dark"] {
   --global-link-color-visited: #d4bdf0;
 }
 
+.cv-actions [hidden] { display: none; }
+
 @media print {
   #main.main--with-sidebar { display: block; }
 
@@ -438,6 +440,8 @@ html[data-theme="dark"] {
   .sidebar,
   .page__footer,
   .profile-section__more,
+  .cv-actions,
+  .cv-document,
   .home-intro__actions {
     display: none !important;
   }

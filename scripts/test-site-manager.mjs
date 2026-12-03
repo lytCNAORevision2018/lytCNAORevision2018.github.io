@@ -712,6 +712,101 @@ async function testReadingAndPracticeDocuments(root) {
   }finally{await manager.stop();await new Promise(resolve=>pdfServer.close(resolve));}
 }
 
+async function testCvDocumentPublication(root) {
+  const scenarioRoot = join(root, "cv-pdf");
+  await mkdir(scenarioRoot, { recursive: true });
+  const scenario = await createScenario(scenarioRoot);
+  const manager = await startManager(scenario, scenarioRoot);
+  const contentPath = join(scenario.repository, "_data", "site_content.json");
+  const bytes = minimalPdf();
+  const itemId = "test-resume";
+  const readPublicContent = async () => JSON.parse(await readFile(contentPath, "utf8"));
+  const publish = (revision) => manager.request("/api/publish", { method: "POST", body: { revision } });
+  const publishCandidate = async (revision) => {
+    const result = await publish(revision);
+    assert.equal(result.status, 503, JSON.stringify(result.payload));
+    assert.match(result.payload.message, /origin|GitHub/i);
+    return assertCandidateState(scenario);
+  };
+  try {
+    const initial = await manager.request("/api/content");
+    assert.equal(initial.status, 200, JSON.stringify(initial.payload));
+    const content = structuredClone(initial.payload.content);
+    const upload = await manager.request("/api/talk-document", {
+      method: "POST",
+      body: {
+        sectionKey: "cvDocuments",
+        itemId,
+        mode: "pdf",
+        mimeType: "application/pdf",
+        data: bytes.toString("base64"),
+        baseRevision: initial.payload.revision
+      }
+    });
+    assert.equal(upload.status, 200, JSON.stringify(upload.payload));
+    const { pdf, pages, mode } = upload.payload;
+    const localFile = draftPagePath(scenario.repository, pdf);
+    const publicFile = publicPagePath(scenario.repository, pdf);
+    const resume = {
+      id: itemId,
+      title: "PDF 简历",
+      published: false,
+      featured: false,
+      highlights: [],
+      tags: [],
+      links: [],
+      documentMode: mode,
+      documentPdf: pdf,
+      documentPages: pages
+    };
+    content.cvDocuments = [resume];
+    const save = async (base) => {
+      const result = await manager.request("/api/content", {
+        method: "PUT",
+        body: { content, baseRevision: base.revision, baseCommit: base.baseCommit }
+      });
+      assert.equal(result.status, 200, JSON.stringify(result.payload));
+      return result.payload;
+    };
+    let saved = await save(initial.payload);
+    assert.equal((await manager.request("/api/content")).payload.content.cvDocuments[0].documentPdf, pdf);
+    assert.deepEqual(await readFile(localFile), bytes);
+    assert.equal(await exists(publicFile), false, "保存简历草稿不能写入公开目录");
+    assert.ok(!(await readPublicContent()).cvDocuments?.length, "公开资料不得引用简历草稿");
+
+    resume.published = true;
+    saved = await save(saved);
+    assert.equal(await exists(publicFile), false, "仅保存公开选择仍不能发布文件");
+    const candidate = await publishCandidate(saved.revision);
+    assert.deepEqual(await readFile(publicFile), bytes);
+    assert.equal((await readPublicContent()).cvDocuments[0].documentPdf, pdf);
+    const paths = (await git(scenario.repository, ["ls-tree", "-r", "--name-only", candidate.head])).stdout.split(/\r?\n/);
+    assert.ok(paths.includes(pdf.slice(1)), "候选提交应包含简历原文件");
+    assert.ok(!paths.some((path) => path.startsWith("reading/cvdocuments/")), "简历附件不另生成阅读页");
+
+    resume.published = false;
+    saved = await save(saved);
+    const rogue = join(scenario.repository, "images", "unmanaged-cv.pdf");
+    await writeFile(rogue, bytes);
+    const beforeContent = await readFile(contentPath);
+    const blocked = await publish(saved.revision);
+    assert.match(blocked.payload.message, /未选择公开的 PDF/);
+    assert.deepEqual(await readFile(contentPath), beforeContent, "撤下失败应保留上一版公开资料");
+    assert.deepEqual(await readFile(publicFile), bytes, "撤下失败应恢复上一版公开简历");
+    assert.equal((await assertCandidateState(scenario)).head, candidate.head);
+    await rm(rogue);
+
+    const withdrawn = await publishCandidate(saved.revision);
+    assert.notEqual(withdrawn.head, candidate.head);
+    assert.deepEqual((await readPublicContent()).cvDocuments, []);
+    assert.equal(await exists(publicFile), false, "撤下后应移除公开的简历文件");
+    assert.deepEqual(await readFile(localFile), bytes, "撤下后仍应保留本机原件");
+    assert.equal((await manager.request("/api/content")).payload.content.cvDocuments[0].documentPdf, pdf);
+  } finally {
+    await manager.stop();
+  }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), "site-manager-integration-"));
 try {
   await testReadingAndPracticeDocuments(temporaryRoot);
@@ -722,6 +817,8 @@ try {
   console.log("媒体事务与候选收据测试通过。");
   await testPdfDisplayChoices(temporaryRoot);
   console.log("原 PDF / 图片选择、公开过滤、切换与恢复测试通过。");
+  await testCvDocumentPublication(temporaryRoot);
+  console.log("PDF 简历草稿、发布候选、撤下与失败恢复测试通过。");
   await testConcurrentHeadStopsPublish(temporaryRoot);
   console.log("并发 HEAD 发布阻断测试通过。");
   console.log("主页管理器隔离集成测试通过。");

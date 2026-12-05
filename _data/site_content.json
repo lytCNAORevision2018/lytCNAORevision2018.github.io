@@ -4,7 +4,7 @@
     "siteTitle": "一只波兰立陶宛联邦球",
     "description": "欢迎来到本人的个人主页。",
     "siteUrl": "https://lytcnaorevision2018.github.io/",
-    "lastUpdated": "2026-12-03"
+    "lastUpdated": "2026-12-05"
   },
   "profile": {
     "name": "李雨桐",
@@ -241,6 +241,26 @@
       "bodyFormat": "markdown",
       "body": "",
       "showToc": true
+    },
+    {
+      "id": "notes-c399e139-587c-4344-a80f-1f28921e8301",
+      "title": "一些勘误",
+      "summary": "某些书籍的勘误。待补充。",
+      "highlights": [],
+      "tags": [
+        "勘误"
+      ],
+      "links": [],
+      "documentPages": [],
+      "featured": false,
+      "published": true,
+      "date": "",
+      "showInCv": false,
+      "course": "勘误",
+      "readingMode": "auto",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true
     }
   ],
   "outsideResearch": [
@@ -313,7 +333,7 @@
     "profile": {
       "avatar": "website-profile.jpg",
       "nameEn": "Andrej Yanvaryov",
-      "summary": "不会搞数学的交通规划方向研究生不是好的业余跆拳道运动员",
+      "summary": "不会搞数学的交通规划方向研究生不是好的业余跆拳道运动员\nTransportation planning grad student ·Mathematics· amateur taekwondo athlete",
       "researchInterests": [
         "交通规划与管理中的数学方法",
         "Mathematical Methods in Transportation Planning and Management"
@@ -389,7 +409,8 @@
           "source": "published",
           "limit": 3
         }
-      ]
+      ],
+      "introduction": "Flows, Curvature, and Kicks.\nExploring the mathematics of movement — from traffic flows and optimal transport to the geometry of gradient flows. \nOccasionally found on a taekwondo mat."
     },
     "text": {
       "home": {

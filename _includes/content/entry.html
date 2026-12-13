@@ -59,6 +59,6 @@
 
   {% endunless %}
 
-  {% if has_reading and title_url != blank %}<p class="content-entry__read"><a href="{{ title_url | escape }}">阅读全文与资料 →</a></p>{% endif %}
+  {% if summary_only == false and has_reading and title_url != blank %}<p class="content-entry__read"><a href="{{ title_url | escape }}">阅读全文与资料 →</a></p>{% endif %}
   {% unless summary_only %}{% if include.show_document or has_reading == false %}{% include content/document.html item=item %}{% endif %}{% endunless %}
 </article>

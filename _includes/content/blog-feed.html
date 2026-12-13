@@ -1,10 +1,12 @@
 {% assign blog_items = include.items | where: "published", true %}
 {% unless include.archived %}{% assign blog_items = blog_items | where_exp: "item", "item.archived != true" %}{% endunless %}
 <div class="blog-feed" data-blog-feed>
+  {% unless include.archived %}
   <nav class="blog-feed__archives" aria-label="文章归档">
     <a href="{{ '/categories/' | relative_url }}">分类归档</a>
     <a href="{{ '/tags/' | relative_url }}">标签归档</a>
   </nav>
+  {% endunless %}
   {% if blog_items.size > 0 %}
     <div class="blog-feed__controls" data-blog-controls hidden>
       <div class="blog-feed__fields" role="group" aria-label="筛选文章">

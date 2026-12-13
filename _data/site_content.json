@@ -522,6 +522,14 @@
     },
     "cv": {
       "visible": false
+    },
+    "appearance": {
+      "light": {
+        "link": "#1453AD"
+      },
+      "dark": {
+        "link": "#66CCFF"
+      }
     }
   },
   "cvDocuments": [],

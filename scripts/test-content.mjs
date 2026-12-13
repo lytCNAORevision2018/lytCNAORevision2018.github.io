@@ -167,6 +167,28 @@ assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校
 
 {
   const content = copy();
+  const award = { id: "award-global-display", title: "公开奖项", category: "competition", published: true, featured: true, highlights: [], tags: [], links: [] };
+  content.awards = [award, { ...award, id: "award-private", title: "未公开奖项", published: false, featured: false }];
+  const home = { sections: [{ key: "awards", title: "荣誉与奖项", description: "", visible: true, source: "featured", limit: 2 }] };
+  const cv = { sections: { awards: false } };
+  content.website = { home, cv };
+  assert.deepEqual(validateContent(content), [], "旧资料没有全站开关仍然有效");
+  assert.equal(toPublishedContent(content, "2026-12-13").website.awards, undefined);
+  for (const visible of [false, true]) {
+    content.website.awards = { visible };
+    assert.deepEqual(validateContent(content), []);
+    const published = toPublishedContent(content, "2026-12-13");
+    assert.deepEqual(published.website, { home, cv, awards: { visible } }, "总开关与原有显示设置应随发布并独立保留");
+    assert.deepEqual(published.awards, [award], "展示设置不会修改已选中的公开或首页精选状态，也不会公开草稿");
+    assert.equal(content.awards.length, 2, "本机保留未公开条目");
+  }
+  for (const awards of [null, [], true, {}, { visible: "false" }, { visible: false, unknown: true }]) {
+    expectError({ ...content, website: { ...content.website, awards } }, /荣誉与奖项/);
+  }
+}
+
+{
+  const content = copy();
   const note = { id: "archived-note", title: "已归档笔记", published: true, featured: true, archived: true,
     highlights: [], tags: [], links: [], body: "保留在独立页的正文" };
   content.notes = [note];

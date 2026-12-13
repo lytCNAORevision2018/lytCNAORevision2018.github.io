@@ -1,0 +1,36 @@
+---
+layout: null
+sitemap: false
+---
+<?xml version="1.0" encoding="UTF-8"?>
+{% comment %}
+Keep the native jekyll-sitemap URL coverage while honoring the managed awards display setting.
+Native generator behavior: https://github.com/jekyll/jekyll-sitemap/tree/v1.4.0
+A source sitemap.xml makes that generator leave this output to Jekyll's standard Liquid renderer.
+{% endcomment %}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{% assign public_collections = site.collections | where: 'output', true %}
+{% for collection in public_collections %}
+{% for entry in collection.docs %}
+{% unless entry.sitemap == false %}
+<url><loc>{{ entry.url | absolute_url | xml_escape }}</loc>{% assign entry_updated = entry.last_modified_at | default: entry.date %}{% if entry_updated %}<lastmod>{{ entry_updated | date_to_xmlschema }}</lastmod>{% endif %}</url>
+{% endunless %}
+{% endfor %}
+{% endfor %}
+{% for entry in site.html_pages %}
+{% assign include_page = true %}
+{% if entry.sitemap == false or entry.url == '/404.html' %}{% assign include_page = false %}{% endif %}
+{% if entry.url == '/awards/' and site.data.site_content.website.awards.visible == false %}{% assign include_page = false %}{% endif %}
+{% if include_page %}
+<url><loc>{{ entry.url | absolute_url | xml_escape }}</loc>{% assign entry_updated = entry.last_modified_at | default: entry.date %}{% if entry_updated %}<lastmod>{{ entry_updated | date_to_xmlschema }}</lastmod>{% endif %}</url>
+{% endif %}
+{% endfor %}
+{% assign indexed_extensions = '.htm,.html,.xhtml,.pdf' | split: ',' %}
+{% for entry in site.static_files %}
+{% if indexed_extensions contains entry.extname %}
+{% unless entry.sitemap == false or entry.path == '/404.html' %}
+<url><loc>{{ entry.path | absolute_url | xml_escape }}</loc><lastmod>{{ entry.modified_time | date_to_xmlschema }}</lastmod></url>
+{% endunless %}
+{% endif %}
+{% endfor %}
+</urlset>

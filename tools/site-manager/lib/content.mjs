@@ -223,6 +223,15 @@ function isObject(value) {
 }
 
 function validateDisplaySettings(website, errors) {
+  if (website.awards !== undefined) {
+    if (!isObject(website.awards)) errors.push("荣誉与奖项全站显示设置必须是对象");
+    else {
+      if (typeof website.awards.visible !== "boolean") errors.push("荣誉与奖项全站显示必须是开关值");
+      for (const key of Object.keys(website.awards)) {
+        if (key !== "visible") errors.push(`未知的荣誉与奖项显示设置：${key}`);
+      }
+    }
+  }
   if (website.cv !== undefined) {
     if (!isObject(website.cv)) errors.push("简历显示设置必须是对象");
     else {

@@ -288,7 +288,12 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     return settings.home.sections;
   }
 
+  function awardsVisible() {
+    return state.content.website?.awards?.visible !== false;
+  }
+
   function homeModuleStatus(section) {
+    if (section.key === "awards" && !awardsVisible()) return "全站显示已关闭 · 首页设置已保留";
     const published = state.content[section.key].filter((item) => item.published && item.archived !== true);
     const eligible = section.source === "featured" ? published.filter((item) => item.featured) : published;
     if (!section.visible) return "已关闭";
@@ -379,7 +384,8 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
       <section class="settings-card">
         <h2>简历内显示的内容</h2>
         <p class="field-help" id="cv-sections-help">只影响简历页。仍可编辑共享资料和各栏目；没有公开内容的分项会自动隐藏。已公开的文件不会因为隐藏整页或分项而撤回，如需下架，请在对应材料条目取消“公开发布”并重新发布。</p>
-        <fieldset class="cv-display-sections" aria-label="简历内显示的内容" aria-describedby="cv-sections-help"${visible ? "" : " disabled"}>
+        ${awardsVisible() ? "" : '<p class="field-help" id="cv-awards-global-help">“荣誉与奖项”的全站显示已关闭，简历暂不显示该分项。这里的选择会保留，全站重新开启后生效。</p>'}
+        <fieldset class="cv-display-sections" aria-label="简历内显示的内容" aria-describedby="cv-sections-help${awardsVisible() ? "" : " cv-awards-global-help"}"${visible ? "" : " disabled"}>
           ${Object.entries(cvSectionDefinitions).map(([key, label]) => `<label class="toggle"><input type="checkbox" data-cv-section="${key}"${settings?.sections?.[key] !== false ? " checked" : ""}>${label}</label>`).join("")}
         </fieldset>
       </section>`;
@@ -482,6 +488,10 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
           ${!isCvDocument || items.length === 0 ? `<button class="button button--primary" type="button" data-add-item>新增${escapeHtml(definition.singular)}</button>` : ""}
         </div>
       </div>
+      ${key === "awards" ? `<section class="settings-card" aria-label="全站显示设置">
+        <label class="toggle"><input type="checkbox" data-awards-visible aria-describedby="awards-display-help"${awardsVisible() ? " checked" : ""}>全站显示荣誉与奖项</label>
+        <p class="field-help" id="awards-display-help">关闭后，首页、导航、栏目页、网页简历和网站地图不再展示此栏目。荣誉称号、竞赛奖项和奖学金仍可在这里编辑；重新开启后按原有设置展示。此开关只控制网站展示，若要撤下某条资料，请取消该条目的“公开发布”。保存草稿并发布后生效。</p>
+      </section>` : ""}
       ${hasTaxonomy ? `<div class="taxonomy-controls" aria-label="分类、标签与归档筛选">
         <label class="field"><span>分类 / 专题</span><select data-taxonomy-filter="course">${options(terms.courses, filter.course, "全部分类", true)}</select></label>
         <label class="field"><span>标签</span><select data-taxonomy-filter="tag">${options(terms.tags, filter.tag, "全部标签")}</select></label>
@@ -1173,6 +1183,12 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
   editor.addEventListener("input", (event) => {
     if (state.busy) return;
     const target = event.target;
+    if (target.hasAttribute("data-awards-visible")) {
+      const website = state.content.website ||= {};
+      (website.awards ||= {}).visible = target.checked;
+      markDirty();
+      return;
+    }
     if (target.hasAttribute("data-cv-visible")) {
       const website = state.content.website ||= {};
       (website.cv ||= {}).visible = target.checked;

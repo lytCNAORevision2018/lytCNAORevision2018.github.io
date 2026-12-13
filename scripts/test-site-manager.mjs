@@ -931,6 +931,44 @@ async function testPendingCandidateAfterCodeUpdate(root) {
   }
 }
 
+async function testAwardsGlobalDisplay(root) {
+  const scenarioRoot = join(root, "awards-global-display");
+  await mkdir(scenarioRoot, { recursive: true });
+  const scenario = await createScenario(scenarioRoot);
+  const manager = await startManager(scenario, scenarioRoot);
+  try {
+    const initial = await manager.request("/api/content");
+    assert.equal(initial.status, 200, JSON.stringify(initial.payload));
+    const content = structuredClone(initial.payload.content);
+    content.awards = ["honor", "competition", "scholarship"].map((category) => ({
+      id: `global-${category}`, title: `测试-${category}`, category, published: true, featured: true, highlights: [], tags: [], links: []
+    }));
+    content.awards.push({ ...content.awards[0], id: "global-private", published: false, featured: false });
+    content.website ||= {};
+    content.website.home = { sections: [{ key: "awards", title: "荣誉与奖项", description: "", visible: true, source: "featured", limit: 3 }] };
+    content.website.cv = { sections: { awards: false } };
+    const originalAwards = structuredClone(content.awards);
+    let current = initial;
+    for (const visible of [false, true]) {
+      content.website.awards = { visible };
+      const saved = await manager.request("/api/content", { method: "PUT", body: { content, baseRevision: current.payload.revision, baseCommit: current.payload.baseCommit } });
+      assert.equal(saved.status, 200, JSON.stringify(saved.payload));
+      current = await manager.request("/api/content");
+      assert.deepEqual(current.payload.content.awards, originalAwards, "总开关保存及重载不能改变三类资料或逐项状态");
+      assert.equal(current.payload.content.website.awards.visible, visible);
+      assert.equal(current.payload.content.website.home.sections[0].visible, true);
+      assert.equal(current.payload.content.website.cv.sections.awards, false);
+      const candidate = await manager.request("/api/publish", { method: "POST", body: { revision: saved.payload.revision } });
+      assert.equal(candidate.status, 503, JSON.stringify(candidate.payload));
+      await assertCandidateState(scenario);
+      const published = JSON.parse((await git(scenario.repository, ["show", "HEAD:_data/site_content.json"])).stdout);
+      assert.equal(published.website.awards.visible, visible, "展示总开关必须进入受管公开候选");
+      assert.deepEqual(published.awards, originalAwards.filter(item => item.published), "关闭或恢复都保留三类公开资料，不额外公开草稿");
+      current = await manager.request("/api/content");
+    }
+  } finally { await manager.stop(); }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), "site-manager-integration-"));
 try {
   await testPendingCandidateAfterCodeUpdate(temporaryRoot);
@@ -939,6 +977,8 @@ try {
   console.log("课程 / 博客独立页、实践 PDF、外部 PDF、LaTeX 预览、公开过滤与回滚测试通过。");
   await testLegacyItemIds(temporaryRoot);
   console.log("旧页面编号兼容、三项保留与并发保存保护测试通过。");
+  await testAwardsGlobalDisplay(temporaryRoot);
+  console.log("荣誉与奖项全站开关保存、恢复、公开过滤与候选发布测试通过。");
   await testMediaAndCandidateTransactions(temporaryRoot);
   console.log("媒体事务与候选收据测试通过。");
   await testPdfDisplayChoices(temporaryRoot);

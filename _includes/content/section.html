@@ -1,6 +1,10 @@
 {% assign items = include.items | where: "published", true %}
 {% unless include.archived %}{% assign items = items | where_exp: "item", "item.archived != true" %}{% endunless %}
-{% if items.size > 0 %}
+{% assign section_visible = true %}
+{% if include.id == "awards" or include.id == "cv-awards" %}
+  {% if site.data.site_content.website.awards.visible == false %}{% assign section_visible = false %}{% endif %}
+{% endif %}
+{% if items.size > 0 and section_visible %}
   <section class="profile-section" aria-labelledby="section-{{ include.id }}">
     <div class="profile-section__heading">
       <div>

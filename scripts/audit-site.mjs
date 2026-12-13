@@ -250,15 +250,26 @@ async function auditBuiltSite(siteDirectory) {
   for (const path of htmlFiles) {
     const html = await readFile(path, "utf8");
     const name = relative(siteDirectory, path).replaceAll("\\", "/");
+    const isRedirect = /http-equiv=["']refresh["']/i.test(html);
+    const awardsHidden = managedContent.website?.awards?.visible === false;
+    if (awardsHidden) {
+      if (/class="award-group"|id="section-(?:cv-)?awards"/.test(html)) fail(`${name} 在全站关闭荣誉与奖项后仍显示荣誉条目。`);
+      const managedNavigation = html.match(/<nav\b[^>]*aria-label=["']主导航["'][^>]*>[\s\S]*?<\/nav>/i)?.[0] || "";
+      const managedLinks = documentUrlPath(siteDirectory, path) === '/sitemap/' ? html : managedNavigation;
+      if (!isRedirect && /<a\b[^>]*href=["'](?:https:\/\/lytcnaorevision2018\.github\.io)?\/awards\/["']/i.test(managedLinks)) fail(`${name} 在全站关闭荣誉与奖项后仍保留导航或地图入口。`);
+      if (documentUrlPath(siteDirectory, path) === '/awards/') {
+        if (!/class="awards-unavailable"/.test(html)) fail(`${name} 缺少已关闭栏目提示。`);
+        if (!/<meta\b[^>]*name=["']robots["'][^>]*content=["']noindex, nofollow["']/i.test(html)) fail(`${name} 在栏目关闭后缺少 noindex。`);
+      }
+    }
     if(["/awards/","/cv/"].includes(documentUrlPath(siteDirectory,path))) {
       const groups=[...html.matchAll(/<div class="award-group" data-award-category="([^"]+)">([\s\S]*?)(?=<div class="award-group"|<\/section>)/g)];
       const cvAwardsHidden = documentUrlPath(siteDirectory,path) === '/cv/' && (managedContent.website?.cv?.visible === false || managedContent.website?.cv?.sections?.awards === false);
-      const publishedAwards=cvAwardsHidden ? [] : managedContent.awards.filter(item=>item.published);
+      const publishedAwards=awardsHidden || cvAwardsHidden ? [] : managedContent.awards.filter(item=>item.published);
       const expectedGroups=Object.entries(awardCategories).map(([category,label])=>({category,label,count:publishedAwards.filter(item=>awardCategory(item) === category).length})).filter(group=>group.count > 0);
       const actualGroups=groups.map(group=>({category:group[1],label:group[2].match(/^<h3>(.*?)<\/h3>/)?.[1],count:[...group[2].matchAll(/<article class="content-entry">/g)].length}));
       if(JSON.stringify(expectedGroups) !== JSON.stringify(actualGroups))fail(`${name} 的荣誉称号 / 竞赛奖项 / 奖学金分组不一致：应为 ${JSON.stringify(expectedGroups)}，实际 ${JSON.stringify(actualGroups)}`);
     }
-    const isRedirect = /http-equiv=["']refresh["']/i.test(html);
     if (!isRedirect && !/<html\b[^>]*\blang=["']zh-CN["']/i.test(html)) fail(`${name} 缺少规范的 lang=zh-CN。`);
     if (!/<meta\b[^>]*charset=["']?utf-8/i.test(html)) fail(`${name} 缺少 UTF-8 charset。`);
     if (/\bjavascript\s*:/i.test(html)) fail(`${name} 含有 javascript: 地址。`);
@@ -320,6 +331,15 @@ async function auditBuiltSite(siteDirectory) {
         }
       }
     }
+  }
+
+  const sitemapPath = resolve(siteDirectory, "sitemap.xml");
+  if (!(await exists(sitemapPath))) fail("构建产物缺少 XML 网站地图。");
+  else {
+    const sitemap = await readFile(sitemapPath, "utf8");
+    const awardLocation = `<loc>${expectedOrigin}/awards/</loc>`;
+    if (managedContent.website?.awards?.visible === false && sitemap.includes(awardLocation)) fail("全站关闭荣誉与奖项后，XML 网站地图仍包含栏目地址。");
+    if (managedContent.website?.awards?.visible !== false && !sitemap.includes(awardLocation)) fail("荣誉与奖项开启时，XML 网站地图缺少栏目地址。");
   }
 
   const cssPath = resolve(siteDirectory, "assets", "css", "main.css");

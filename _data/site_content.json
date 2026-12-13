@@ -78,7 +78,8 @@
       "published": true,
       "issuer": "苏州大学",
       "level": "校级二等奖学金",
-      "date": "2025年12月"
+      "date": "2025年12月",
+      "category": "scholarship"
     },
     {
       "id": "awards-mwq3ha2r",
@@ -371,7 +372,7 @@
           "key": "education",
           "title": "教育经历",
           "description": "",
-          "visible": true,
+          "visible": false,
           "source": "featured",
           "limit": 2
         },
@@ -379,7 +380,7 @@
           "key": "projects",
           "title": "项目与科研",
           "description": "",
-          "visible": true,
+          "visible": false,
           "source": "featured",
           "limit": 3
         },
@@ -419,7 +420,7 @@
           "key": "outsideResearch",
           "title": "科研学习以外",
           "description": "",
-          "visible": true,
+          "visible": false,
           "source": "featured",
           "limit": 3
         },

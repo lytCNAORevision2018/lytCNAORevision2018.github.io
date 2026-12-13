@@ -381,6 +381,57 @@ a {
 .toggle { min-height: 32px; }
 .website-meta { margin-bottom: 1.5rem; }
 
+.cv-display-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.cv-display-sections .toggle { min-height: 44px; }
+.cv-display-sections:disabled .toggle { color: var(--muted); cursor: default; }
+.appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 1rem;
+}
+.appearance-panel { min-width: 0; }
+.appearance-panel__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.appearance-panel__heading h2 { margin: 0; }
+.palette-preview {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--preview-background);
+  color: var(--preview-text);
+}
+.palette-preview strong { color: var(--preview-heading); font-size: 1.1rem; }
+.palette-preview p { margin: 0; }
+.palette-preview__muted { color: var(--preview-muted); font-size: 0.875rem; }
+.palette-preview__link { color: var(--preview-link); text-decoration: underline; }
+.palette-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.palette-field > label { color: var(--text); font-size: 0.9375rem; font-weight: 600; }
+.palette-field__inputs { display: flex; gap: 0.5rem; }
+.palette-field__inputs input {
+  min-block-size: 44px;
+  min-inline-size: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+.palette-field__inputs input[type=color] { flex: 0 0 48px; inline-size: 48px; padding: 0.2rem; cursor: pointer; }
+.palette-field__inputs input[type=text] { flex: 1 1 8em; padding: 0.45rem 0.55rem; }
+.palette-field__inputs input[aria-invalid=true] { border-color: var(--danger); }
+.palette-field [data-tone=warning] { color: var(--danger); }
+.item-address { align-content: center; min-width: 0; }
+.item-address code { display: block; font-size: 0.875rem; user-select: all; overflow-wrap: anywhere; }
+
 .field-group {
   grid-column: 1 / -1;
   margin-top: 0.4rem;

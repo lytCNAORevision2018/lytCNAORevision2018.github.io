@@ -38,6 +38,7 @@
 ```powershell
 node scripts/test-reading.mjs
 node scripts/test-content.mjs
+node scripts/test-item-links.mjs
 node scripts/test-site-manager.mjs
 node scripts/validate-content.mjs
 node scripts/audit-site.mjs --source
@@ -97,6 +98,8 @@ node scripts/audit-site.mjs --site _site
 ## 七、独立阅读页与转换依赖
 
 - 正文保存在同一内容源的 `body`，格式为 `markdown` 或 `latex`。公开内容页由管理器生成到 `reading/<栏目>/<条目>/index.html`，无需自定义 Jekyll 插件。
+- 每条阅读内容可选 `pageSlug` 自定义网址名称，留空继续使用 `id`；同栏目必须避免自定义名称与默认编号碰撞。变更网址时，由发布事务清理旧产物。`archived` 只改变列表归属，公开的独立页和所选附件继续保留。
+- `website.cv` 控制网页简历及分项展示，`website.appearance` 仅接受固定配色字段及六位 HEX；隐藏页面不会撤回已经公开的附件。多份简历支撑材料使用可选 `cvMaterials` 数组并复用受控附件事务，不加入首页模块。
 - `reading/` 是受管产物，不手工编辑；删除、取消公开、切换成外链或摘要时，发布事务同步移除产物。事务失败须恢复目录、内容 JSON、附件与暂存区。
 - LaTeX 使用 Pandoc 的沙箱文档解析器，不运行 TeX 编译、系统命令或自定义过滤器。输入的未知命令必须被报告，不能依赖转换器默认静默丢弃。
 - 本机已安装 ResearchBoost WSL 中的 Pandoc 3.1.3；Windows 管理器在没有本机 `pandoc` 时自动调用它。云端验证使用 Ubuntu 24.04 的同版软件包。

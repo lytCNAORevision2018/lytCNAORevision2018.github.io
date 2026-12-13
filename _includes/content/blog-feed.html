@@ -1,4 +1,5 @@
 {% assign blog_items = include.items | where: "published", true %}
+{% unless include.archived %}{% assign blog_items = blog_items | where_exp: "item", "item.archived != true" %}{% endunless %}
 <div class="blog-feed" data-blog-feed>
   <nav class="blog-feed__archives" aria-label="文章归档">
     <a href="{{ '/categories/' | relative_url }}">分类归档</a>

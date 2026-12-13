@@ -33,6 +33,9 @@ jobs:
       - name: Test content rules
         run: node scripts/test-content.mjs
 
+      - name: Test custom item links
+        run: node scripts/test-item-links.mjs
+
       - name: Test site manager transactions
         run: node scripts/test-site-manager.mjs
 

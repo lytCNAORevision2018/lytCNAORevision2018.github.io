@@ -1,6 +1,6 @@
 {% assign profile = site.data.site_content.profile %}
 {% assign website_profile = site.data.site_content.website.profile %}
-{% if page.url == "/cv/" %}{% assign website_profile = nil %}{% endif %}
+{% if page.url == "/cv/" and site.data.site_content.website.cv.visible != false %}{% assign website_profile = nil %}{% endif %}
 {% assign profile_name = profile.name %}
 {% assign profile_name_en = profile.nameEn %}
 {% assign profile_preferred_name = profile.preferredName %}
@@ -25,3 +25,4 @@
 {% if website_profile.email != nil %}{% assign profile_email = website_profile.email %}{% endif %}
 {% if website_profile.avatar != nil %}{% assign profile_avatar = website_profile.avatar %}{% endif %}
 {% if website_profile.researchInterests != nil %}{% assign profile_interests = website_profile.researchInterests %}{% endif %}
+{% if page.url == '/cv/' and site.data.site_content.website.cv.sections.contact == false %}{% assign profile_email = '' %}{% endif %}

@@ -1,23 +1,22 @@
 {% assign item = include.item %}
-{% assign reading_key = include.section_key | remove: "cv-" | downcase %}
-{% assign has_reading = false %}
-{% if item.body != blank or item.documentPdf != blank or item.documentPages.size > 0 or item.readingMode == "page" %}{% assign has_reading = true %}{% endif %}
-{% if item.readingMode == "summary" or item.readingMode == "external" %}{% assign has_reading = false %}{% endif %}
-{% assign title_url = "" %}
-{% if has_reading and reading_key != blank %}{% capture title_url %}/reading/{{ reading_key }}/{{ item.id }}/{% endcapture %}{% endif %}
-{% if item.readingMode == "external" %}{% assign title_url = item.links.first.url %}{% endif %}
+{% include content/reading-link.html item=item section_key=include.section_key %}
+{% assign summary_only = false %}
+{% if item.listDisplay == "summary" %}
+  {% unless include.section_key contains "cv-" %}{% assign summary_only = true %}{% endunless %}
+{% endif %}
 <article class="content-entry">
   <header class="content-entry__header">
     <div>
       <h3 class="content-entry__title">{% if title_url != blank %}<a href="{{ title_url | escape }}"{% if title_url contains "://" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ item.title | escape }}</a>{% else %}{{ item.title | escape }}{% endif %}</h3>
-      {% if item.role != blank %}<p class="content-entry__role">{{ item.role | escape }}</p>{% endif %}
+      {% if summary_only == false and item.role != blank %}<p class="content-entry__role">{{ item.role | escape }}</p>{% endif %}
     </div>
     {% assign entry_date = item.period | default: item.date %}
-    {% if entry_date != blank %}
+    {% if summary_only == false and entry_date != blank %}
       <p class="content-entry__date">{{ entry_date | escape }}</p>
     {% endif %}
   </header>
 
+  {% unless summary_only %}
   {% assign meta_fields = "institution,organization,department,event,issuer,location,level" | split: "," %}
   {% assign has_meta = false %}
   {% for field in meta_fields %}{% if item[field] != blank %}{% assign has_meta = true %}{% endif %}{% endfor %}
@@ -27,8 +26,11 @@
     </p>
   {% endif %}
 
+  {% endunless %}
+
   {% if item.summary != blank %}<p class="content-entry__summary">{{ item.summary | escape }}</p>{% endif %}
 
+  {% unless summary_only %}
   {% if item.highlights and item.highlights.size > 0 %}
     <ul class="content-entry__highlights">
       {% for highlight in item.highlights %}
@@ -55,6 +57,8 @@
     </div>
   {% endif %}
 
+  {% endunless %}
+
   {% if has_reading and title_url != blank %}<p class="content-entry__read"><a href="{{ title_url | escape }}">阅读全文与资料 →</a></p>{% endif %}
-  {% if include.show_document or has_reading == false %}{% include content/document.html item=item %}{% endif %}
+  {% unless summary_only %}{% if include.show_document or has_reading == false %}{% include content/document.html item=item %}{% endif %}{% endunless %}
 </article>

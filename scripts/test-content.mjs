@@ -114,6 +114,74 @@ assert.deepEqual(validateContent(source), [], "当前公开内容必须通过校
 
 {
   const content = copy();
+  assert.ok(!Object.hasOwn(toPublishedContent(content, "2026-12-13"), "cvMaterials"), "旧版资料无需新增支撑材料列表");
+  const material = (id, published, mode) => {
+    const prefix = `/images/talk-documents/${documentOwner("cvMaterials", id)}/doc-0123456789abcdefabcd/`;
+    return { id, title: id, category: "证明材料", published, featured: false, highlights: [], tags: [], links: [],
+      documentMode: mode, documentPdf: `${prefix}document.pdf`, documentPages: mode === "images" ? [`${prefix}page-001.jpg`] : [] };
+  };
+  const original = material("material-original", true, "pdf");
+  const images = material("material-images", true, "images");
+  const draft = material("material-private", false, "pdf");
+  content.cvMaterials = [original, images, draft];
+  assert.deepEqual(validateContent(content), [], "支撑材料允许多份，并各自指定原件或图片");
+  const projected = toPublishedContent(content, "2026-12-13");
+  assert.deepEqual(projected.cvMaterials.map((entry) => entry.id), [original.id, images.id]);
+  assert.equal(projected.cvMaterials[0].documentPdf, original.documentPdf);
+  assert.equal(projected.cvMaterials[1].documentPdf, undefined, "图片模式不包含原 PDF");
+  assert.deepEqual(projected.cvMaterials[1].documentPages, images.documentPages);
+  assert.equal(documentItems(projected).find(({ id }) => id === original.id).documentOwner, documentOwner("cvMaterials", original.id));
+  assert.equal(images.documentPdf.endsWith("/document.pdf"), true, "本机保留原文件引用");
+
+  const wrongOwner = structuredClone(content);
+  wrongOwner.cvMaterials[0].documentPdf = original.documentPdf.replace(documentOwner("cvMaterials", original.id), documentOwner("cvDocuments", original.id));
+  expectError(wrongOwner, /不安全的原 PDF/);
+  const missing = structuredClone(content);
+  delete missing.cvMaterials[0].documentPdf;
+  expectError(missing, /先上传支撑材料 PDF/);
+  const featured = structuredClone(content);
+  featured.cvMaterials[0].featured = true;
+  expectError(featured, /首页精选/);
+  expectError({ ...content, website: { home: { sections: [{ key: "cvMaterials", title: "材料", visible: true, limit: 2, source: "published", description: "" }] } } }, /未知栏目/);
+}
+
+{
+  const content = copy();
+  assert.equal(toPublishedContent(content, "2026-12-13").website, undefined, "旧版发布不需要新增任何外观设置");
+  const cv = { visible: false, sections: { jobIntention: false, notes: true, materials: false } };
+  const appearance = { light: { text: "#13243A", muted: "#484E62" }, dark: { heading: "#DFE8FD", link: "#C6DBFF" } };
+  content.website = { cv, appearance };
+  assert.deepEqual(validateContent(content), []);
+  assert.deepEqual(toPublishedContent(content, "2026-12-13").website, { cv, appearance });
+  assert.deepEqual(toPublishedContent(content, "2026-12-13").education, content.education, "关闭简历不改变共享资料的公开状态");
+  for (const badCv of [{ visible: "false" }, { sections: { materials: "off" } }, { sections: { other: true } }, { other: true }, []]) {
+    expectError({ ...content, website: { cv: badCv } }, /简历/);
+  }
+  for (const badAppearance of [{ light: { text: "#123" } }, { dark: { link: "#111111; color: red" } }, { light: { text: false } }, { dark: { other: "#FFFFFF" } }, { sepia: {} }, { light: [] }]) {
+    expectError({ ...content, website: { appearance: badAppearance } }, /颜色|配色|主题|外观/);
+  }
+  delete appearance.dark;
+  assert.deepEqual(validateContent(content), []);
+  assert.equal(toPublishedContent(content, "2026-12-13").website.appearance.dark, undefined, "恢复默认后不继续发布旧颜色");
+}
+
+{
+  const content = copy();
+  const note = { id: "archived-note", title: "已归档笔记", published: true, featured: true, archived: true,
+    highlights: [], tags: [], links: [], body: "保留在独立页的正文" };
+  content.notes = [note];
+  assert.deepEqual(validateContent(content), [], "已公开条目归档后仍可保存");
+  assert.deepEqual(toPublishedContent(content, "2026-12-13").notes, [note], "归档只调整公开展示位置，保留公开正文和独立地址所需数据");
+  note.archived = "true";
+  expectError(content, /归档/);
+  note.archived = true;
+  note.published = false;
+  note.featured = false;
+  assert.deepEqual(toPublishedContent(content, "2026-12-13").notes, [], "私密草稿不能通过归档公开");
+}
+
+{
+  const content = copy();
   content.outsideResearch.push(...[1, 2, 3].map((index) => ({ id: `outsideResearch-miv7test${index}`, title: `保留条目 ${index}`, summary: "保留原文字", published: false, featured: false, highlights: ["保留要点"], tags: [], links: [] })));
   const before = structuredClone(content);
   expectError(content, /ID 格式不正确/);

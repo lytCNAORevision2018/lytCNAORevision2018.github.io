@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readingSections, documentSections, linkKinds, identifyLink, awardCategories } from "../public/content-options.mjs";
+import { appearanceDefaults, cvSectionDefinitions, displayColorFields, isDisplayColor, isPageSlug } from "../public/display-options.mjs";
 
 export const websiteTextDefaults = JSON.parse(readFileSync(new URL("../../../_data/website_text.json", import.meta.url), "utf8"));
 
@@ -150,20 +151,37 @@ export const sectionDefinitions = [
       { name: "summary", label: "说明（可留空）", type: "textarea" },
       { name: "documentPages", label: "简历 PDF", type: "talkPdf" }
     ]
+  },
+  {
+    key: "cvMaterials",
+    label: "简历支撑材料",
+    singular: "支撑材料",
+    description: "可上传多份证明、证书或作品。每份材料独立选择是否公开及展示方式；不会替换 PDF 简历。",
+    fields: [
+      { name: "title", label: "材料标题", type: "text", required: true },
+      { name: "category", label: "材料分类（可留空）", type: "text", placeholder: "例如：教育证明、实践成果、获奖证书" },
+      { name: "date", label: "材料日期（可留空）", type: "text" },
+      { name: "summary", label: "说明（可留空）", type: "textarea" },
+      { name: "documentPages", label: "支撑材料 PDF", type: "talkPdf" }
+    ]
   }
 ];
 
 export const sectionKeys = sectionDefinitions.map((section) => section.key);
+const cvAttachmentSections = ["cvDocuments", "cvMaterials"];
 
 for (const section of sectionDefinitions) {
   if (section.key === "awards") section.fields.splice(1, 0, {name:"category",label:"分类",type:"select",options:awardCategories});
   if (!readingSections.includes(section.key)) continue;
   section.fields.push(
     {name:"course",label:"分类 / 专题",type:"text",placeholder:"例如：最优传输、课程笔记、随笔；可选已有分类或自行填写"},
-    {name:"readingMode",label:"标题打开方式",type:"select",options:{auto:"自动：有正文或附件时打开独立页",page:"始终打开独立内容页",external:"跳转到下方第一个资料链接",summary:"只显示摘要"}},
+    {name:"readingMode",label:"独立网址与阅读方式",type:"select",options:{auto:"自动：有正文或 PDF 时生成独立页面",page:"站内独立页面",external:"自定义外部网址",summary:"仅摘要：标题不跳转"}},
+    {name:"pageSlug",label:"独立网址名称（可留空）",type:"text",placeholder:"例如：convex-optimization"},
+    {name:"listDisplay",label:"栏目列表显示",type:"select",options:{full:"栏目页显示完整条目信息",summary:"栏目页只显示标题和摘要"}},
     {name:"bodyFormat",label:"正文格式",type:"select",options:{markdown:"Markdown ＋ LaTeX 公式",latex:"LaTeX 源码 → 网页"}},
     {name:"body",label:"正文（可留空）",type:"body"},
-    {name:"showToc",label:"显示正文目录",type:"boolean"}
+    {name:"showToc",label:"显示正文目录",type:"boolean"},
+    {name:"archived",label:"已归档（移入归档列表，保留独立网址）",type:"boolean",default:false}
   );
   const tagsField = section.fields.find(field => field.name === "tags");
   if (tagsField) tagsField.label = "标签（可多个）";
@@ -202,6 +220,37 @@ const TALK_PDF_PATTERN = /^\/images\/talk-documents\/([a-z0-9][a-z0-9-]{0,63})\/
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validateDisplaySettings(website, errors) {
+  if (website.cv !== undefined) {
+    if (!isObject(website.cv)) errors.push("简历显示设置必须是对象");
+    else {
+      for (const [key, value] of Object.entries(website.cv)) {
+        if (key === "visible") {
+          if (typeof value !== "boolean") errors.push("显示网页简历必须是开关值");
+        } else if (key === "sections") {
+          if (!isObject(value)) errors.push("简历分项设置必须是对象");
+          else for (const [section, visible] of Object.entries(value)) {
+            if (!Object.hasOwn(cvSectionDefinitions, section)) errors.push(`未知的简历分项：${section}`);
+            else if (typeof visible !== "boolean") errors.push(`简历的“${cvSectionDefinitions[section]}”必须是开关值`);
+          }
+        } else errors.push(`未知的简历显示设置：${key}`);
+      }
+    }
+  }
+  if (website.appearance !== undefined) {
+    if (!isObject(website.appearance)) errors.push("字体颜色设置必须是对象");
+    else for (const [theme, palette] of Object.entries(website.appearance)) {
+      if (!Object.hasOwn(appearanceDefaults, theme)) { errors.push(`未知的字体颜色主题：${theme}`); continue; }
+      const label = theme === "light" ? "浅色主题" : "深色主题";
+      if (!isObject(palette)) { errors.push(`${label}的字体颜色必须是对象`); continue; }
+      for (const [field, color] of Object.entries(palette)) {
+        if (!Object.hasOwn(displayColorFields, field)) errors.push(`未知的字体颜色项目：${field}`);
+        else if (!isDisplayColor(color)) errors.push(`${label}的${displayColorFields[field]}颜色必须是六位十六进制值，例如 #273740`);
+      }
+    }
+  }
 }
 
 function isAllowedUrl(value, { allowRelative = true } = {}) {
@@ -337,6 +386,7 @@ export function validateContent(content) {
     const website = content.website;
     if (!isObject(website)) errors.push("网站设置必须是对象");
     else {
+      validateDisplaySettings(website, errors);
       if (website.text !== undefined) {
         const text = website.text;
         if (!isObject(text)) errors.push("网站说明文字设置必须是对象");
@@ -398,7 +448,7 @@ export function validateContent(content) {
             else {
               const seen = new Set();
               for (const section of website.home.sections) {
-                if (!isObject(section) || !sectionKeys.includes(section.key) || section.key === "cvDocuments") { errors.push("首页模块包含未知栏目"); continue; }
+                if (!isObject(section) || !sectionKeys.includes(section.key) || cvAttachmentSections.includes(section.key)) { errors.push("首页模块包含未知栏目"); continue; }
                 if (seen.has(section.key)) errors.push(`首页模块重复：${section.key}`);
                 seen.add(section.key);
                 if (typeof section.title !== "string" || !section.title.trim()) errors.push("首页模块标题不能为空");
@@ -416,13 +466,14 @@ export function validateContent(content) {
 
   for (const section of sectionDefinitions) {
     const items = content[section.key];
-    if (section.key === "cvDocuments" && items === undefined) continue;
+    if (cvAttachmentSections.includes(section.key) && items === undefined) continue;
     if (!Array.isArray(items)) {
       errors.push(`${section.label} 必须是数组`);
       continue;
     }
     if (section.key === "cvDocuments" && items.length > 1) errors.push("PDF 简历最多保留一份，请编辑替换已有文件");
     const ids = new Set();
+    const usedPageSlugs = new Set();
     items.forEach((item, index) => {
       const path = `${section.label}第 ${index + 1} 项`;
       if (!isObject(item)) {
@@ -453,10 +504,25 @@ export function validateContent(content) {
         });
       }
       if (section.key === "awards" && item.category !== undefined && item.category !== "award" && !Object.hasOwn(awardCategories, item.category)) errors.push(`${path} 的分类不正确；请选择荣誉称号、竞赛奖项或奖学金`);
+      if (section.key === "cvMaterials") {
+        for (const [field, label] of [["category", "材料分类"], ["date", "日期"], ["summary", "说明"]]) {
+          if (item[field] !== undefined && typeof item[field] !== "string") errors.push(`${path} 的${label}必须是文字`);
+        }
+      }
       if (section.key === "notes" && item.showInCv !== undefined && typeof item.showInCv !== "boolean") errors.push(`${path} 的简历展示开关必须是开关值`);
       if (readingSections.includes(section.key)) {
+        if (item.archived !== undefined && typeof item.archived !== "boolean") errors.push(`${path} 的归档状态必须是开关值`);
+        const slug = item.pageSlug;
+        if (slug !== undefined && slug !== "" && !isPageSlug(slug)) {
+          errors.push(`${path} 的独立网址名称格式不正确；请用小写英文字母、数字和连字符，以字母或数字开头，最多 64 个字符，并避开 con、aux、nul 等系统保留名称`);
+        } else {
+          const effectiveSlug = slug || item.id;
+          if (usedPageSlugs.has(effectiveSlug)) errors.push(`${path} 的独立网址名称与同栏目的其他条目重复：${effectiveSlug}`);
+          usedPageSlugs.add(effectiveSlug);
+        }
         if (item.body !== undefined && typeof item.body !== "string") errors.push(`${path} 的正文必须是文字`);
         if (item.bodyFormat !== undefined && !["markdown","latex"].includes(item.bodyFormat)) errors.push(`${path} 的正文格式不正确`);
+        if (item.listDisplay !== undefined && !["summary", "full"].includes(item.listDisplay)) errors.push(`${path} 的栏目列表显示方式不正确`);
         if (item.readingMode !== undefined && !["auto","page","external","summary"].includes(item.readingMode)) errors.push(`${path} 的打开方式不正确`);
         if (item.readingMode === "external" && !item.links?.[0]?.url) errors.push(`${path} 选择外部阅读时需要第一个资料链接`);
         if (item.course !== undefined && typeof item.course !== "string") errors.push(`${path} 的分类必须是文字`);
@@ -488,12 +554,14 @@ export function validateContent(content) {
           documentIds.add(parsed.documentId);
         }
         if (documentIds.size > 1) errors.push(`${path} 的讲义页面必须来自同一个转换版本`);
-        if (section.key === "cvDocuments") {
-          if (item.featured) errors.push(`${path} 请在简历页展示，不设为首页精选`);
-          if (item.published && !item.documentPdf && !documentPages.length) errors.push(`${path} 请先上传简历 PDF 再公开`);
-        }
       } else if (item.documentPages?.length || item.documentPdf || item.documentMode) {
         errors.push(`${path} 不允许附加讲义页；此栏目不支持 PDF`);
+      }
+      if (cvAttachmentSections.includes(section.key)) {
+        if (item.featured) errors.push(`${path} 请在简历页展示，不设为首页精选`);
+        if (item.published && !item.documentPdf && !item.documentPages?.length) {
+          errors.push(`${path} 请先上传${section.key === "cvDocuments" ? "简历" : "支撑材料"} PDF 再公开`);
+        }
       }
     });
   }
@@ -510,7 +578,7 @@ export function toPublishedContent(content, date) {
   const published = structuredClone(content);
   published.meta.lastUpdated = date;
   for (const key of sectionKeys) {
-    if (published[key] === undefined && key === "cvDocuments") continue;
+    if (published[key] === undefined && cvAttachmentSections.includes(key)) continue;
     published[key] = published[key].filter((item) => item.published === true);
   }
   for (const item of sectionKeys.flatMap(key => published[key] || [])) {

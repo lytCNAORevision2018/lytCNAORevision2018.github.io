@@ -1,6 +1,10 @@
 import { createItemId, normalizeLegacyItemIds } from "./item-ids.mjs";
 import { identifyLink, linkKinds, awardCategory, awardCategories, readingSections } from "./content-options.mjs";
 import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mjs";
+import { appearanceDefaults, cvSectionDefinitions, displayColorFields, displayContrast, isDisplayColor, isPageSlug } from "./display-options.mjs";
+
+const cvAttachmentSections = ["cvDocuments", "cvMaterials"];
+const paletteLabels = { light: "浅色主题", dark: "深色主题" };
 
 (() => {
   "use strict";
@@ -152,6 +156,8 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
       { key: "website", label: "网站形象", count: "" },
       { key: "home", label: "首页编排", count: "" },
       { key: "text", label: "文字与页脚", count: "" },
+      { key: "appearance", label: "字体与颜色", count: "" },
+      { key: "cvDisplay", label: "简历显示", count: "" },
       { key: "profile", label: "简历与共享资料", count: "" },
       ...state.sections.map((section) => ({
         key: section.key,
@@ -283,7 +289,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   }
 
   function homeModuleStatus(section) {
-    const published = state.content[section.key].filter((item) => item.published);
+    const published = state.content[section.key].filter((item) => item.published && item.archived !== true);
     const eligible = section.source === "featured" ? published.filter((item) => item.featured) : published;
     if (!section.visible) return "已关闭";
     if (!published.length) return "暂无公开内容 · 自动隐藏";
@@ -360,6 +366,95 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
       <section class="settings-card"><h2>其它提示</h2><div class="form-grid">${Object.entries(text.misc).map(([key, entry]) => { const label = {sidebarContact:"手机侧栏联系方式按钮",sitemap:"页脚站点地图链接",talkNotice:"讲义图片说明"}[key]; return `<div class="field"><div class="field-sync-heading"><span>${label}</span>${toggle(`misc.${key}.visible`, "显示", entry.visible)}</div><input aria-label="${label}" data-text-path="misc.${key}.label" value="${escapeHtml(entry.label)}"></div>`; }).join("")}</div></section>`;
   }
 
+  function renderCvDisplay() {
+    const settings = state.content.website?.cv;
+    const visible = settings?.visible !== false;
+    editor.innerHTML = `
+      <div class="section-heading"><div><h1>简历显示</h1><p>控制公开网页上的简历入口与内容。保存并发布后生效。</p></div></div>
+      <section class="settings-card">
+        <h2>整页显示</h2>
+        <label class="toggle"><input type="checkbox" data-cv-visible aria-describedby="cv-display-help"${visible ? " checked" : ""}>显示网页简历</label>
+        <p class="field-help" id="cv-display-help">关闭后隐藏导航栏、首页和 HTML 网站地图的简历入口；旧网址会显示“网页简历暂未展示”。重新开启会保留原有设置。</p>
+      </section>
+      <section class="settings-card">
+        <h2>简历内显示的内容</h2>
+        <p class="field-help" id="cv-sections-help">只影响简历页。仍可编辑共享资料和各栏目；没有公开内容的分项会自动隐藏。已公开的文件不会因为隐藏整页或分项而撤回，如需下架，请在对应材料条目取消“公开发布”并重新发布。</p>
+        <fieldset class="cv-display-sections" aria-label="简历内显示的内容" aria-describedby="cv-sections-help"${visible ? "" : " disabled"}>
+          ${Object.entries(cvSectionDefinitions).map(([key, label]) => `<label class="toggle"><input type="checkbox" data-cv-section="${key}"${settings?.sections?.[key] !== false ? " checked" : ""}>${label}</label>`).join("")}
+        </fieldset>
+      </section>`;
+  }
+
+  function paletteValues(theme) {
+    return state.content.website?.appearance?.[theme] ?? {};
+  }
+
+  function previewColor(theme, field) {
+    const color = paletteValues(theme)[field];
+    return isDisplayColor(color) ? color : appearanceDefaults[theme][field];
+  }
+
+  function updatePaletteField(panel, theme, field, syncText = false) {
+    const value = paletteValues(theme)[field];
+    const invalid = value !== undefined && !isDisplayColor(value);
+    const color = previewColor(theme, field);
+    const picker = panel.querySelector(`[data-color-picker="${field}"]`);
+    const input = panel.querySelector(`[data-color-hex="${field}"]`);
+    const feedback = panel.querySelector(`[data-color-status="${field}"]`);
+    const ratio = displayContrast(color, appearanceDefaults[theme].background);
+    if (picker.value.toLowerCase() !== color.toLowerCase()) picker.value = color;
+    if (syncText) input.value = value ?? color;
+    input.setAttribute("aria-invalid", String(invalid));
+    panel.querySelector("[data-palette-preview]").style.setProperty(`--preview-${field}`, color);
+    feedback.dataset.tone = invalid || ratio < 4.5 ? "warning" : "normal";
+    feedback.textContent = invalid
+      ? "请输入 # 加六位十六进制字符；预览暂用默认色。"
+      : `${value === undefined ? "默认 · " : "自定义 · "}对比度 ${ratio.toFixed(2)}:1${ratio < 4.5 ? "（偏低，建议换色）" : ""}`;
+  }
+
+  function setPaletteColor(theme, field, value) {
+    if (value === undefined) {
+      const website = state.content.website;
+      const appearance = website?.appearance;
+      if (!appearance) return;
+      delete appearance[theme]?.[field];
+      if (appearance[theme] && !Object.keys(appearance[theme]).length) delete appearance[theme];
+      if (!Object.keys(appearance).length) delete website.appearance;
+    } else {
+      const website = state.content.website ||= {};
+      const appearance = website.appearance ||= {};
+      (appearance[theme] ||= {})[field] = value;
+    }
+  }
+
+  function renderAppearance() {
+    editor.innerHTML = `
+      <div class="section-heading"><div><h1>字体与颜色</h1><p>分别调整网站的浅色和深色主题。访客仍可切换主题，上传的 PDF 和图片不会被重新着色。</p></div></div>
+      <div class="settings-note">点击色块选色，或输入如 #273740 的颜色值。清空单项颜色值可恢复默认。对比度按当前主题的正文背景计算，建议至少 4.5:1。</div>
+      <div class="appearance-grid">
+        ${Object.entries(paletteLabels).map(([theme, label]) => `
+          <section class="settings-card appearance-panel" data-palette="${theme}" aria-labelledby="palette-${theme}">
+            <div class="appearance-panel__heading"><h2 id="palette-${theme}">${label}</h2><button class="button button--quiet" type="button" data-reset-palette aria-label="恢复${label}默认配色">恢复默认</button></div>
+            <div class="palette-preview" data-palette-preview style="--preview-background:${appearanceDefaults[theme].background}">
+              <strong>栏目标题示例</strong><p>这里预览正文的颜色。</p><p class="palette-preview__muted">日期、摘要或页脚说明</p><p class="palette-preview__link">阅读更多</p>
+            </div>
+            <div class="settings-toggles">
+              ${Object.entries(displayColorFields).map(([field, fieldLabel]) => `<div class="palette-field">
+                <label for="color-${theme}-${field}">${fieldLabel}</label>
+                <div class="palette-field__inputs">
+                  <input type="color" data-color-picker="${field}" aria-label="选择${label}${fieldLabel}颜色" value="${previewColor(theme, field)}">
+                  <input id="color-${theme}-${field}" type="text" data-color-hex="${field}" aria-label="${label}${fieldLabel}颜色值" aria-describedby="color-status-${theme}-${field}" value="${escapeHtml(paletteValues(theme)[field] ?? appearanceDefaults[theme][field])}" placeholder="${appearanceDefaults[theme][field]}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32">
+                </div>
+                <p class="field-help" id="color-status-${theme}-${field}" data-color-status="${field}"></p>
+              </div>`).join("")}
+            </div>
+          </section>`).join("")}
+      </div>`;
+    for (const panel of editor.querySelectorAll("[data-palette]")) {
+      for (const field of Object.keys(displayColorFields)) updatePaletteField(panel, panel.dataset.palette, field);
+    }
+  }
+
   function renderSection(key) {
     const definition = sectionDefinition(key);
     const items = state.content[key];
@@ -370,7 +465,11 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     // An edit can rename the last item using a selected term.
     if (filter.course && !terms.courses.includes(filter.course)) filter.course = null;
     if (filter.tag != null && !terms.tags.includes(filter.tag)) filter.tag = null;
-    const filteredCount = hasTaxonomy ? items.filter(item => matchesTaxonomy(item, filter)).length : items.length;
+    const archiveStatus = filter.archiveStatus || "active";
+    const isArchived = (item) => item.archived === true;
+    const matchesFilters = (item) => matchesTaxonomy(item, filter) && (archiveStatus === "all" || isArchived(item) === (archiveStatus === "archived"));
+    const filteredCount = hasTaxonomy ? items.filter(matchesFilters).length : items.length;
+    const archiveCount = hasTaxonomy ? items.filter(isArchived).length : 0;
     const options = (values, selected, allLabel, unclassified = false) => `<option value="all"${selected == null ? " selected" : ""}>${allLabel}</option>${unclassified ? `<option value="unclassified"${selected === "" ? " selected" : ""}>未分类</option>` : ""}${values.map((value, index) => `<option value="${index}"${selected === value ? " selected" : ""}>${escapeHtml(value)}</option>`).join("")}`;
     const emptyAwardCategory = key === "awards" && Object.hasOwn(awardCategories, state.awardFilter) && !items.some(item => awardCategory(item) === state.awardFilter);
     editor.innerHTML = `
@@ -383,22 +482,30 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
           ${!isCvDocument || items.length === 0 ? `<button class="button button--primary" type="button" data-add-item>新增${escapeHtml(definition.singular)}</button>` : ""}
         </div>
       </div>
-      ${hasTaxonomy ? `<div class="taxonomy-controls" aria-label="分类与标签筛选"><label class="field"><span>分类 / 专题</span><select data-taxonomy-filter="course">${options(terms.courses, filter.course, "全部分类", true)}</select></label><label class="field"><span>标签</span><select data-taxonomy-filter="tag">${options(terms.tags, filter.tag, "全部标签")}</select></label><button class="button button--quiet" type="button" data-clear-taxonomy>清除筛选</button><p class="field-help" role="status">显示 ${filteredCount} / ${items.length} 条。编辑条目可设置一个分类和多个标签，分类与标签会随条目公开；笔记与博客同时进入网站归档。</p></div>` : ""}
+      ${hasTaxonomy ? `<div class="taxonomy-controls" aria-label="分类、标签与归档筛选">
+        <label class="field"><span>分类 / 专题</span><select data-taxonomy-filter="course">${options(terms.courses, filter.course, "全部分类", true)}</select></label>
+        <label class="field"><span>标签</span><select data-taxonomy-filter="tag">${options(terms.tags, filter.tag, "全部标签")}</select></label>
+        <label class="field"><span>归档状态</span><select data-taxonomy-filter="archiveStatus">${Object.entries({ active: "未归档", archived: "已归档", all: "全部状态" }).map(([value, label]) => `<option value="${value}"${archiveStatus === value ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+        <button class="button button--quiet" type="button" data-clear-taxonomy>清除筛选</button>
+        <p class="field-help" role="status">显示 ${filteredCount} / ${items.length} 条 · 已归档 ${archiveCount} 条。编辑条目可设置分类、标签和归档状态。</p>
+      </div>` : ""}
       ${key === "awards" ? `<div class="award-filters" aria-label="荣誉与奖项分类"><button type="button" class="button button--secondary" data-award-filter="all" aria-pressed="${!state.awardFilter || state.awardFilter === "all"}">全部</button>${Object.entries(awardCategories).map(([category,label]) => `<button type="button" class="button button--secondary" data-award-filter="${category}" aria-pressed="${state.awardFilter === category}">${label}</button>`).join("")}</div>` : ""}
       ${emptyAwardCategory ? `<div class="empty-state">当前没有${awardCategories[state.awardFilter]}，可点击上方按钮新增。</div>` : ""}
-      ${hasTaxonomy && items.length > 0 && filteredCount === 0 ? '<div class="empty-state">没有符合当前分类与标签的条目，可清除筛选或编辑已有条目。</div>' : ""}
+      ${hasTaxonomy && items.length > 0 && filteredCount === 0 ? '<div class="empty-state">没有符合当前筛选条件的条目。可以调整分类、标签或归档状态。</div>' : ""}
       ${items.length === 0 ? `<div class="empty-state">当前没有${escapeHtml(definition.label)}条目。</div>` : `
         <div class="entry-list">
           ${items.map((item, index) => `
-            <article class="entry-row"${(key === "awards" && state.awardFilter && state.awardFilter !== "all" && awardCategory(item) !== state.awardFilter) || (hasTaxonomy && !matchesTaxonomy(item, filter)) ? " hidden" : ""}>
+            <article class="entry-row"${(key === "awards" && state.awardFilter && state.awardFilter !== "all" && awardCategory(item) !== state.awardFilter) || (hasTaxonomy && !matchesFilters(item)) ? " hidden" : ""}>
               <div>
                 <h2>${escapeHtml(item.title)}</h2>
                 ${item.summary ? `<p>${escapeHtml(item.summary)}</p>` : ""}
                 <div class="entry-flags">
                   <span class="entry-flag ${item.published ? "entry-flag--published" : ""}">${item.published ? "公开" : "本地草稿"}</span>
-                  ${item.featured ? '<span class="entry-flag">首页展示</span>' : ""}
-                  ${key === "notes" && item.showInCv ? '<span class="entry-flag">简历展示已选</span>' : ""}
+                  ${hasTaxonomy && isArchived(item) ? '<span class="entry-flag">已归档</span>' : ""}
+                  ${item.featured && !(hasTaxonomy && isArchived(item)) ? '<span class="entry-flag">首页展示</span>' : ""}
+                  ${key === "notes" && item.showInCv && !isArchived(item) ? '<span class="entry-flag">简历展示已选</span>' : ""}
                   ${key === "awards" ? `<span class="entry-flag">${awardCategories[awardCategory(item)]}</span>` : ""}
+                  ${key === "cvMaterials" && item.category?.trim() ? `<span class="entry-flag">分类：${escapeHtml(item.category)}</span>` : ""}
                   ${hasTaxonomy ? `<span class="entry-flag">分类：${escapeHtml(item.course?.trim() || "未分类")}</span>${taxonomyTerms([item]).tags.map(tag => `<span class="entry-flag"># ${escapeHtml(tag)}</span>`).join("")}` : ""}
                   ${item.period || item.date ? `<span class="entry-flag">${escapeHtml(item.period || item.date)}</span>` : ""}
                 </div>
@@ -422,6 +529,8 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     else if (state.activeSection === "website") renderWebsite();
     else if (state.activeSection === "home") renderHome();
     else if (state.activeSection === "text") renderText();
+    else if (state.activeSection === "cvDisplay") renderCvDisplay();
+    else if (state.activeSection === "appearance") renderAppearance();
     else renderSection(state.activeSection);
     editor.focus({ preventScroll: true });
     updateStatus();
@@ -430,8 +539,9 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   function newItem(sectionKey) {
     return {
       id: createItemId(sectionKey),
-      ...(sectionKey === "cvDocuments" ? { documentMode: "pdf" } : {}),
+      ...(cvAttachmentSections.includes(sectionKey) ? { documentMode: "pdf" } : {}),
       ...(sectionKey === "awards" && Object.hasOwn(awardCategories, state.awardFilter) ? { category: state.awardFilter } : {}),
+      ...(readingSections.includes(sectionKey) ? { listDisplay: "summary" } : {}),
       ...(readingSections.includes(sectionKey) && state.taxonomyFilters[sectionKey]?.course ? { course: state.taxonomyFilters[sectionKey].course } : {}),
       title: "",
       summary: "",
@@ -502,8 +612,34 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     return `<label class="field${field.name === "summary" ? " field--wide" : ""}"><span>${escapeHtml(field.label)}</span><input name="${escapeHtml(field.name)}" type="text" value="${escapeHtml(value)}"${field.required ? " required" : ""} placeholder="${escapeHtml(field.placeholder || "")}"></label>`;
   }
 
+  function updateItemAddress() {
+    const status = itemFormFields.querySelector("[data-item-address]");
+    if (!status || !state.editing) return;
+    const { sectionKey, item } = state.editing;
+    const mode = itemForm.elements.readingMode.value || "auto";
+    const address = status.querySelector("code");
+    const help = status.querySelector("[data-item-address-help]");
+    address.hidden = mode === "summary" || mode === "external";
+    if (mode === "summary" || mode === "external") {
+      help.textContent = mode === "summary" ? "只展示栏目列表中的摘要，不生成独立网址。" : "打开下方填写的第一个资料链接，不生成站内独立网址。";
+      return;
+    }
+    const slug = itemForm.elements.pageSlug.value.trim();
+    if (slug && !isPageSlug(slug)) {
+      address.hidden = true;
+      help.textContent = "独立网址名称最多 64 个字符，仅限小写英文字母、数字和连字符，并以字母或数字开头。";
+      return;
+    }
+    const path = `reading/${sectionKey.toLowerCase()}/${slug || item.id.toLowerCase()}/`;
+    const root = String(state.siteUrl || "").replace(/\/+$/, "");
+    address.textContent = `${root}/${path}`;
+    help.textContent = (mode === "auto" ? "有正文或 PDF 时，公开发布后生成下方网址。" : "公开发布后生成下方网址。")
+      + "留空使用条目原有编号。修改标题不会改变网址；修改网址名称后，旧链接可能失效。";
+  }
+
   function openItemDialog(index = null) {
     const definition = sectionDefinition(state.activeSection);
+    const archiveField = definition.fields.find((field) => field.name === "archived");
     const item = index === null ? newItem(state.activeSection) : structuredClone(state.content[state.activeSection][index]);
     state.editing = {
       sectionKey: state.activeSection,
@@ -518,12 +654,14 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     itemFormFields.innerHTML = `
       <div class="toggle-row">
         <label class="toggle"><input name="published" type="checkbox"${item.published ? " checked" : ""}>公开发布</label>
-        ${state.activeSection === "cvDocuments" ? "" : `<label class="toggle"><input name="featured" type="checkbox"${item.featured ? " checked" : ""}>在首页展示</label>`}
+        ${cvAttachmentSections.includes(state.activeSection) ? "" : `<label class="toggle"><input name="featured" type="checkbox"${item.featured ? " checked" : ""}>在首页展示</label>`}
+        ${archiveField ? `<label class="toggle"><input name="archived" type="checkbox"${item.archived ? " checked" : ""}>${escapeHtml(archiveField.label)}</label>` : ""}
       </div>
       <div class="form-grid">
-        ${definition.fields.map((field) => itemField(field, item)).join("")}
+        ${definition.fields.filter((field) => field.name !== "archived").map((field) => `${itemField(field, item)}${field.name === "pageSlug" ? `<div class="field field--wide item-address" data-item-address><p class="field-help" data-item-address-help></p><code></code></div>` : ""}`).join("")}
       </div>
     `;
+    updateItemAddress();
     itemDialog.showModal();
     updateTalkPdfControls();
     const firstInput = itemFormFields.querySelector("input:not([type=checkbox]), textarea");
@@ -997,7 +1135,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
     try {
       const payload = await api("/api/content");
       state.content = payload.content;
-      state.content.cvDocuments ??= [];
+      for (const key of cvAttachmentSections) state.content[key] ??= [];
       state.revision = payload.revision;
       state.baseCommit = payload.baseCommit;
       state.headCommit = payload.headCommit;
@@ -1034,6 +1172,31 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
 
   editor.addEventListener("input", (event) => {
     if (state.busy) return;
+    const target = event.target;
+    if (target.hasAttribute("data-cv-visible")) {
+      const website = state.content.website ||= {};
+      (website.cv ||= {}).visible = target.checked;
+      editor.querySelector(".cv-display-sections").disabled = !target.checked;
+      markDirty();
+      return;
+    }
+    if (Object.hasOwn(cvSectionDefinitions, target.dataset.cvSection)) {
+      const website = state.content.website ||= {};
+      const cv = website.cv ||= {};
+      (cv.sections ||= {})[target.dataset.cvSection] = target.checked;
+      markDirty();
+      return;
+    }
+    const field = target.dataset.colorHex || target.dataset.colorPicker;
+    const panel = target.closest("[data-palette]");
+    if (panel && Object.hasOwn(displayColorFields, field)) {
+      const theme = panel.dataset.palette;
+      const value = target.value.trim();
+      setPaletteColor(theme, field, value || undefined);
+      updatePaletteField(panel, theme, field, Boolean(target.dataset.colorPicker));
+      markDirty();
+      return;
+    }
     if (event.target.dataset.textPath) {
       const keys = event.target.dataset.textPath.split(".");
       let target = editableText();
@@ -1080,7 +1243,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
       const terms = taxonomyTerms(state.content[state.activeSection]);
       const value = event.target.value;
       const filter = state.taxonomyFilters[state.activeSection] ||= {};
-      filter[field] = value === "all" ? null : value === "unclassified" ? "" : (field === "course" ? terms.courses : terms.tags)[Number(value)];
+      filter[field] = field === "archiveStatus" ? value : value === "all" ? null : value === "unclassified" ? "" : (field === "course" ? terms.courses : terms.tags)[Number(value)];
       renderSection(state.activeSection);
       editor.querySelector(`[data-taxonomy-filter="${field}"]`)?.focus();
       return;
@@ -1099,6 +1262,18 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
 
   editor.addEventListener("click", (event) => {
     if (state.busy) return;
+    const resetPalette = event.target.closest("[data-reset-palette]");
+    if (resetPalette) {
+      const panel = resetPalette.closest("[data-palette]");
+      const theme = panel.dataset.palette;
+      for (const field of Object.keys(displayColorFields)) {
+        setPaletteColor(theme, field, undefined);
+        updatePaletteField(panel, theme, field, true);
+      }
+      markDirty();
+      showToast(`${paletteLabels[theme]}已恢复默认，保存并发布后生效。`);
+      return;
+    }
     if (event.target.closest("[data-clear-taxonomy]")) {
       state.taxonomyFilters[state.activeSection] = {};
       renderSection(state.activeSection);
@@ -1192,6 +1367,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   });
 
   itemForm.addEventListener("input", (event) => {
+    if (event.target.name === "pageSlug") updateItemAddress();
     if (event.target.name === "tags") itemForm.querySelectorAll('[data-suggest-tag]').forEach(button => button.setAttribute('aria-pressed', String(parseTags(event.target.value).includes(button.dataset.suggestTag))));
     const row = event.target.closest(".link-row");
     if(row) row.querySelector("[data-link-detected]").textContent = identifyLink(row.querySelector('[name="link-url"]').value,row.querySelector('[name="link-kind"]').value).label;
@@ -1199,6 +1375,7 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
   });
 
   itemForm.addEventListener("change", (event) => {
+    if (event.target.name === "readingMode") updateItemAddress();
     if(event.target.id === "body-import") importBody(event.target.files[0]);
     if (event.target.name === "featured" && event.target.checked) {
       itemForm.elements.published.checked = true;
@@ -1229,9 +1406,22 @@ import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mj
       showToast("条目标题不能为空。", "error");
       return;
     }
-    if (editing.sectionKey === "cvDocuments" && item.published && !item.documentPdf && !item.documentPages.length) {
-      showToast("请先上传简历 PDF，或取消勾选公开发布。", "error");
+    if (cvAttachmentSections.includes(editing.sectionKey) && item.published && !item.documentPdf && !item.documentPages.length) {
+      showToast(`请先上传${editing.sectionKey === "cvDocuments" ? "简历" : "支撑材料"} PDF，或取消勾选公开发布。`, "error");
       return;
+    }
+    if (readingSections.includes(editing.sectionKey)) {
+      if (item.pageSlug && !isPageSlug(item.pageSlug)) {
+        showToast("独立网址名称最多 64 个字符，仅限小写英文字母、数字和连字符，并以字母或数字开头；请避开 con、aux、nul 等系统保留名称。", "error");
+        itemForm.elements.pageSlug.focus();
+        return;
+      }
+      const chosenSlug = item.pageSlug || item.id.toLowerCase();
+      if (state.content[editing.sectionKey].some((other, index) => index !== editing.index && (other.pageSlug || other.id.toLowerCase()) === chosenSlug)) {
+        showToast("独立网址名称与同栏目的其他条目重复，请更换。", "error");
+        itemForm.elements.pageSlug.focus();
+        return;
+      }
     }
     if (item.readingMode === "external" && !item.links[0]?.url) { showToast("跳转阅读需要先填写第一个资料链接。","error"); return; }
     if (item.links.some((link) => !link.label || !link.url)) {

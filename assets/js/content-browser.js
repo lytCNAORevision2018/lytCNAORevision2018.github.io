@@ -10,8 +10,10 @@
   }
 
   for (const feed of document.querySelectorAll("[data-blog-feed]")) {
+    if (feed.dataset.blogReady === "true") continue;
     const controls = feed.querySelector("[data-blog-controls]");
     if (!controls) continue;
+    feed.dataset.blogReady = "true";
 
     const search = controls.querySelector("[data-blog-search]");
     const categoryFilter = controls.querySelector("[data-blog-category-filter]");
@@ -47,28 +49,26 @@
       const category = label ? `category:${label}` : "uncategorized";
       if (!categories.has(category)) categories.set(category, label || "未分类");
 
-      const entryTags = new Set();
+      const entryTags = new Set((JSON.parse(element.dataset.blogTags || "null") || []).map(value => value.trim()).filter(Boolean));
+      for (const tag of entryTags) if (!tags.has(tag)) tags.set(tag, tag);
       const buttons = [];
       const searchText = normalize([
         element.querySelector(".content-entry__title").textContent,
         (element.querySelector(".content-entry__summary") || {}).textContent || "",
         label || "未分类",
-        ...[...element.querySelectorAll("[data-blog-tag]")].map((chip) => {
-          const text = chip.dataset.blogTag;
-          const tag = text;
-          entryTags.add(tag);
-          if (!tags.has(tag)) tags.set(tag, text);
-          const button = chip.querySelector("a");
-          button.addEventListener("click", (event) => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-            event.preventDefault();
-            tagFilter.value = tagFilter.value === tag ? "" : tag;
-            applyFilters();
-          });
-          buttons.push([button, tag]);
-          return text;
-        })
+        ...entryTags
       ].join(" "));
+      for (const chip of element.querySelectorAll("[data-blog-tag]")) {
+        const tag = chip.dataset.blogTag;
+        const button = chip.querySelector("a");
+        button.addEventListener("click", (event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          tagFilter.value = tagFilter.value === tag ? "" : tag;
+          applyFilters();
+        });
+        buttons.push([button, tag]);
+      }
       return { element, category, tags: entryTags, buttons, searchText };
     });
 

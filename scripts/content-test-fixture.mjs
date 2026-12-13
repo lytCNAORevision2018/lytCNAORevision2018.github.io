@@ -13,7 +13,7 @@ export function contentTestFixture() {
       links: {},
       researchInterests: []
     },
-    ...Object.fromEntries(sectionKeys.filter(key => key !== "cvDocuments").map(key => [key, []])),
+    ...Object.fromEntries(sectionKeys.filter(key => !["cvDocuments", "cvMaterials"].includes(key)).map(key => [key, []])),
     education: [{
       id: "test-education",
       title: "测试教育经历",

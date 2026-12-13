@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import reader from "../vendor/reader.cjs";
 import { readingSections } from "../public/content-options.mjs";
+import { isPageSlug } from "../public/display-options.mjs";
 const { renderHtml, escapeHtml } = reader;
 export { escapeHtml };
 export const sectionRoutes = {
@@ -26,10 +27,12 @@ export const hasArticle = (item) =>
     Boolean(
       item.body?.trim() || item.documentPdf || item.documentPages?.length,
     ));
-export const articlePath = (key, item) =>
-  readingSections.includes(key) && hasArticle(item)
-    ? `/reading/${key.toLowerCase()}/${item.id}/`
-    : "";
+export function articlePath(key, item) {
+  if (!readingSections.includes(key) || !hasArticle(item)) return "";
+  const slug = item.pageSlug === undefined || item.pageSlug === "" ? item.id : item.pageSlug;
+  if (!isPageSlug(slug)) throw new Error(`“${item.title}”的独立网址名称不安全。`);
+  return `/reading/${key.toLowerCase()}/${slug}/`;
+}
 const cache = new Map();
 
 function execute(command, args, input) {
@@ -276,9 +279,13 @@ export async function articleFiles(content) {
   const result = new Map();
   for (const section of readingSections)
     for (const item of content[section] || []) {
-      if (!item.published || !hasArticle(item)) continue;
+      if (!item.published) continue;
+      const route = articlePath(section, item);
+      if (!route) continue;
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.id || ""))
         throw new Error("独立页条目编号不安全。");
+      const file = `${route.slice("/reading/".length)}index.html`;
+      if (result.has(file)) throw new Error(`独立网址重复：${route}`);
       let rendered;
       try {
         rendered = await renderBody(
@@ -295,17 +302,24 @@ export async function articleFiles(content) {
       const links = item.links?.length
         ? `<nav class="reading-resources" aria-label="相关资料">${item.links.map((link) => `<a href="${escapeHtml(link.url)}"${/^https?:/.test(link.url) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(link.label)}</a>`).join("")}</nav>`
         : "";
-      const html = `<div class="reading-page ${section === "outsideResearch" ? "reading-page--blog" : "reading-page--course"}"><a class="reading-back" href="${sectionRoutes[section]}">← ${sectionNames[section]}</a><p class="reading-meta">${escapeHtml([item.course, item.period || item.date].filter(Boolean).join(" · "))}</p>${item.summary ? `<p class="reading-lead">${escapeHtml(item.summary)}</p>` : ""}${toc}<div class="reading-body">${rendered.html}${!item.body && item.highlights?.length ? `<ul>${item.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>` : ""}</div>${links}</div>`;
+      const conciseList = item.listDisplay === "summary";
+      const metadata = [item.course, item.period || item.date];
+      if (conciseList || item.archived === true) metadata.push(item.role, item.organization, item.location, item.event, ...(item.tags || []));
+      const highlights = (!item.body || conciseList) && item.highlights?.length
+        ? `<ul>${item.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>`
+        : "";
+      const returnPath = item.archived === true ? `/archived/#archive-${section}` : sectionRoutes[section];
+      const html = `<div class="reading-page ${section === "outsideResearch" ? "reading-page--blog" : "reading-page--course"}"><a class="reading-back" href="${returnPath}">← ${sectionNames[section]}</a><p class="reading-meta">${escapeHtml(metadata.filter(Boolean).join(" · "))}</p>${item.summary ? `<p class="reading-lead">${escapeHtml(item.summary)}</p>` : ""}${toc}<div class="reading-body">${rendered.html}${highlights}</div>${links}</div>`;
       // Liquid archives take these fields from the same content used by the manager.
       const tagValues = [...new Set((item.tags || []).filter(tag => typeof tag === "string").map(tag => tag.trim()).filter(Boolean))];
       const category = item.course?.trim();
-      const taxonomy = section === "notes" || section === "outsideResearch"
+      const taxonomy = item.archived !== true && (section === "notes" || section === "outsideResearch")
         ? `${tagValues.length ? `tags: ${JSON.stringify(tagValues)}\n` : ""}${category ? `categories: ${JSON.stringify([category])}\n` : ""}`
         : "";
-      const front = `---\nlayout: single\nauthor_profile: true\nreading: true\ntitle: ${JSON.stringify(escapeHtml(item.title))}\ndescription: ${JSON.stringify(item.summary || item.title)}\npermalink: ${articlePath(section, item)}\n${taxonomy}---\n`;
+      const front = `---\nlayout: single\nauthor_profile: true\nreading: true\ntitle: ${JSON.stringify(escapeHtml(item.title))}\ndescription: ${JSON.stringify(item.summary || item.title)}\npermalink: ${route}\n${taxonomy}---\n`;
       const attachment = `{% assign reading_item = site.data.site_content.${section} | where: "id", ${JSON.stringify(item.id)} | first %}\n{% include content/document.html item=reading_item %}\n`;
       result.set(
-        `${section.toLowerCase()}/${item.id}/index.html`,
+        file,
         front + html.replaceAll("{", "&#123;") + "\n" + attachment,
       );
     }

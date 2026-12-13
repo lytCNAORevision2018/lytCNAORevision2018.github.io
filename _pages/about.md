@@ -37,7 +37,7 @@ redirect_from:
 
   <div class="home-intro__actions">
     {% if contact_text.visible and profile_email != "" and profile_email %}<a href="mailto:{{ profile_email | escape }}">{{ contact_text.label | escape }}</a>{% endif %}
-    {% if cv_text.visible %}<a href="{{ base_path }}/cv/">{{ cv_text.label | escape }}</a>{% endif %}
+    {% if cv_text.visible and data.website.cv.visible != false %}<a href="{{ base_path }}/cv/">{{ cv_text.label | escape }}</a>{% endif %}
     {% if github_text.visible and data.profile.links.github != blank %}<a href="{{ data.profile.links.github | escape }}" target="_blank" rel="noopener noreferrer">{{ github_text.label | escape }}</a>{% endif %}
   </div>
 </div>
@@ -48,7 +48,7 @@ redirect_from:
 {% if home_sections == nil %}{% assign home_sections = site.data.home_sections %}{% endif %}
 {% for section in home_sections %}
   {% if section.visible %}
-    {% assign items = data[section.key] | where: "published", true %}
+    {% assign items = data[section.key] | where: "published", true | where_exp: "item", "item.archived != true" %}
     {% if section.source == "featured" %}{% assign items = items | where: "featured", true %}{% endif %}
     {% assign target = site.data.navigation.main | where: "section", section.key | first %}
     {% include content/section.html id=section.key title=section.title description=section.description items=items href=target.url limit=section.limit %}

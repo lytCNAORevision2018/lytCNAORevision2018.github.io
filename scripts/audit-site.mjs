@@ -252,7 +252,8 @@ async function auditBuiltSite(siteDirectory) {
     const name = relative(siteDirectory, path).replaceAll("\\", "/");
     if(["/awards/","/cv/"].includes(documentUrlPath(siteDirectory,path))) {
       const groups=[...html.matchAll(/<div class="award-group" data-award-category="([^"]+)">([\s\S]*?)(?=<div class="award-group"|<\/section>)/g)];
-      const publishedAwards=managedContent.awards.filter(item=>item.published);
+      const cvAwardsHidden = documentUrlPath(siteDirectory,path) === '/cv/' && (managedContent.website?.cv?.visible === false || managedContent.website?.cv?.sections?.awards === false);
+      const publishedAwards=cvAwardsHidden ? [] : managedContent.awards.filter(item=>item.published);
       const expectedGroups=Object.entries(awardCategories).map(([category,label])=>({category,label,count:publishedAwards.filter(item=>awardCategory(item) === category).length})).filter(group=>group.count > 0);
       const actualGroups=groups.map(group=>({category:group[1],label:group[2].match(/^<h3>(.*?)<\/h3>/)?.[1],count:[...group[2].matchAll(/<article class="content-entry">/g)].length}));
       if(JSON.stringify(expectedGroups) !== JSON.stringify(actualGroups))fail(`${name} 的荣誉称号 / 竞赛奖项 / 奖学金分组不一致：应为 ${JSON.stringify(expectedGroups)}，实际 ${JSON.stringify(actualGroups)}`);
@@ -286,7 +287,7 @@ async function auditBuiltSite(siteDirectory) {
           const structuredData = JSON.parse(scriptMatch[1]);
           if (structuredData["@type"] === "Person") {
             hasPersonData = true;
-            const expectedProfile = documentUrlPath(siteDirectory, path) === "/cv/" ? managedContent.profile : resolvedWebsiteProfile(managedContent);
+            const expectedProfile = documentUrlPath(siteDirectory, path) === "/cv/" && managedContent.website?.cv?.visible !== false ? managedContent.profile : resolvedWebsiteProfile(managedContent);
             if (structuredData.name !== expectedProfile.name) fail(`${name} 的 Person JSON-LD 姓名与内容源不一致。`);
           }
         } catch {

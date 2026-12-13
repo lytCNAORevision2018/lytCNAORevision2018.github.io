@@ -760,6 +760,44 @@ async function testCvDocumentPublication(root) {
       documentPages: pages
     };
     content.cvDocuments = [resume];
+    const materialSection = initial.payload.sections.find(({ key }) => key === "cvMaterials");
+    assert.ok(materialSection?.fields.some(({ type }) => type === "talkPdf"), "管理器内容接口应提供支撑材料附件字段");
+    const uploadMaterial = async (id, mode, attachment = {}) => {
+      const result = await manager.request("/api/talk-document", {
+        method: "POST",
+        body: { sectionKey: "cvMaterials", itemId: id, mode, mimeType: "application/pdf",
+          data: bytes.toString("base64"), ...attachment, baseRevision: initial.payload.revision }
+      });
+      assert.equal(result.status, 200, JSON.stringify(result.payload));
+      return result.payload;
+    };
+    const firstMaterialId = "test-transcript";
+    const original = await uploadMaterial(firstMaterialId, "pdf");
+    const secondMaterialId = "test-certificate";
+    const originalToConvert = await uploadMaterial(secondMaterialId, "pdf");
+    const images = await uploadMaterial(secondMaterialId, "images", { documentId: originalToConvert.documentId, data: undefined });
+    assert.equal(images.pages.length, 1, "已有支撑材料原文件可以转成页面图片");
+    const privateId = "test-private-support";
+    const privateUpload = await uploadMaterial(privateId, "pdf");
+    const makeMaterial = (id, attachment, published) => ({
+      id, title: id, category: "测试证明", published, featured: false, highlights: [], tags: [], links: [],
+      documentMode: attachment.mode, documentPdf: attachment.pdf, documentPages: attachment.pages
+    });
+    const material = makeMaterial(firstMaterialId, original, false);
+    const materialImages = makeMaterial(secondMaterialId, images, true);
+    const materialPrivate = makeMaterial(privateId, privateUpload, false);
+    content.cvMaterials = [material, materialImages, materialPrivate];
+    const preview = async (reference) => fetch(`${manager.baseUrl}${reference.replace("/images/", "/preview/")}?token=${encodeURIComponent(manager.token)}`);
+    const pdfPreview = await preview(original.pdf);
+    assert.equal(pdfPreview.status, 200);
+    assert.equal(pdfPreview.headers.get("content-type"), "application/pdf");
+    assert.deepEqual(Buffer.from(await pdfPreview.arrayBuffer()), bytes, "附件预览使用本机原件");
+    const imagePreview = await preview(images.pages[0]);
+    assert.equal(imagePreview.status, 200);
+    assert.equal(imagePreview.headers.get("content-type"), "image/jpeg");
+    await imagePreview.arrayBuffer();
+    const linkedPublicFile = (reference) => publicPagePath(scenario.repository, reference);
+    const linkedDraftFile = (reference) => draftPagePath(scenario.repository, reference);
     const save = async (base) => {
       const result = await manager.request("/api/content", {
         method: "PUT",
@@ -772,9 +810,15 @@ async function testCvDocumentPublication(root) {
     assert.equal((await manager.request("/api/content")).payload.content.cvDocuments[0].documentPdf, pdf);
     assert.deepEqual(await readFile(localFile), bytes);
     assert.equal(await exists(publicFile), false, "保存简历草稿不能写入公开目录");
-    assert.ok(!(await readPublicContent()).cvDocuments?.length, "公开资料不得引用简历草稿");
+    const unchangedPublic = await readPublicContent();
+    assert.deepEqual(unchangedPublic.cvDocuments, initial.payload.content.cvDocuments, "保存草稿后，公开资料仍使用上次发布的简历");
+    assert.deepEqual(unchangedPublic.cvMaterials, initial.payload.content.cvMaterials, "保存草稿后，公开资料仍使用上次发布的支撑材料");
+    assert.deepEqual((await manager.request("/api/content")).payload.content.cvMaterials, content.cvMaterials);
+    assert.equal(await exists(linkedPublicFile(original.pdf)), false);
+    assert.equal(await exists(linkedPublicFile(images.pages[0])), false);
 
     resume.published = true;
+    material.published = true;
     saved = await save(saved);
     assert.equal(await exists(publicFile), false, "仅保存公开选择仍不能发布文件");
     const candidate = await publishCandidate(saved.revision);
@@ -782,9 +826,19 @@ async function testCvDocumentPublication(root) {
     assert.equal((await readPublicContent()).cvDocuments[0].documentPdf, pdf);
     const paths = (await git(scenario.repository, ["ls-tree", "-r", "--name-only", candidate.head])).stdout.split(/\r?\n/);
     assert.ok(paths.includes(pdf.slice(1)), "候选提交应包含简历原文件");
-    assert.ok(!paths.some((path) => path.startsWith("reading/cvdocuments/")), "简历附件不另生成阅读页");
+    assert.ok(!paths.some((path) => /^reading\/(?:cvdocuments|cvmaterials)\//.test(path)), "简历附件和支撑材料不另生成阅读页");
+    assert.deepEqual((await readPublicContent()).cvMaterials.map(({ id }) => id), [firstMaterialId, secondMaterialId]);
+    assert.deepEqual(await readFile(linkedPublicFile(original.pdf)), bytes);
+    assert.ok(paths.includes(original.pdf.slice(1)), "候选提交含原 PDF 模式文件");
+    assert.ok(paths.includes(images.pages[0].slice(1)), "候选提交含图片模式页面");
+    for (const localOnly of [images.pdf, privateUpload.pdf]) {
+      assert.ok(!paths.includes(localOnly.slice(1)), "图片模式或私密支撑材料的原 PDF 不进入候选提交");
+      assert.equal(await exists(linkedPublicFile(localOnly)), false);
+      assert.deepEqual(await readFile(linkedDraftFile(localOnly)), bytes);
+    }
 
     resume.published = false;
+    material.published = false;
     saved = await save(saved);
     const rogue = join(scenario.repository, "images", "unmanaged-cv.pdf");
     await writeFile(rogue, bytes);
@@ -793,6 +847,7 @@ async function testCvDocumentPublication(root) {
     assert.match(blocked.payload.message, /未选择公开的 PDF/);
     assert.deepEqual(await readFile(contentPath), beforeContent, "撤下失败应保留上一版公开资料");
     assert.deepEqual(await readFile(publicFile), bytes, "撤下失败应恢复上一版公开简历");
+    assert.deepEqual(await readFile(linkedPublicFile(original.pdf)), bytes, "撤下失败应恢复上一版公开支撑材料");
     assert.equal((await assertCandidateState(scenario)).head, candidate.head);
     await rm(rogue);
 
@@ -802,6 +857,11 @@ async function testCvDocumentPublication(root) {
     assert.equal(await exists(publicFile), false, "撤下后应移除公开的简历文件");
     assert.deepEqual(await readFile(localFile), bytes, "撤下后仍应保留本机原件");
     assert.equal((await manager.request("/api/content")).payload.content.cvDocuments[0].documentPdf, pdf);
+    assert.deepEqual((await readPublicContent()).cvMaterials.map(({ id }) => id), [secondMaterialId]);
+    assert.equal(await exists(linkedPublicFile(original.pdf)), false);
+    assert.deepEqual(await readFile(linkedDraftFile(original.pdf)), bytes, "撤下后保留支撑材料本机原件");
+    assert.equal(await exists(linkedPublicFile(images.pages[0])), true, "没有撤下的图片材料继续保留");
+    assert.equal(await remoteMaster(scenario), scenario.baseCommit, "隔离试运行不更新远端");
   } finally {
     await manager.stop();
   }
@@ -884,7 +944,7 @@ try {
   await testPdfDisplayChoices(temporaryRoot);
   console.log("原 PDF / 图片选择、公开过滤、切换与恢复测试通过。");
   await testCvDocumentPublication(temporaryRoot);
-  console.log("PDF 简历草稿、发布候选、撤下与失败恢复测试通过。");
+  console.log("PDF 简历和多份支撑材料的预览、候选公开过滤、撤下与失败恢复测试通过。");
   await testConcurrentHeadStopsPublish(temporaryRoot);
   console.log("并发 HEAD 发布阻断测试通过。");
   console.log("主页管理器隔离集成测试通过。");

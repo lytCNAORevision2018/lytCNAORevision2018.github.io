@@ -1,0 +1,19 @@
+{%- assign reading_key = include.section_key | remove: "cv-" | downcase -%}
+{%- assign reading_keys = "projects,experiences,talks,notes,outsideresearch" | split: "," -%}
+{%- assign has_reading = false -%}
+{%- assign title_url = "" -%}
+{%- if reading_keys contains reading_key -%}
+  {%- assign reading_item = include.item -%}
+  {%- assign reading_body = reading_item.body | strip -%}
+  {%- if reading_item.readingMode == "external" -%}
+    {%- assign title_url = reading_item.links.first.url -%}
+  {%- elsif reading_item.readingMode != "summary" -%}
+    {%- if reading_body != blank or reading_item.documentPdf != blank or reading_item.documentPages.size > 0 or reading_item.readingMode == "page" -%}
+      {%- assign has_reading = true -%}
+      {%- assign reading_slug = reading_item.pageSlug | default: reading_item.id -%}
+      {%- capture title_url -%}/reading/{{ reading_key }}/{{ reading_slug }}/{%- endcapture -%}
+    {%- endif -%}
+  {%- endif -%}
+  {%- assign reading_url_start = title_url | slice: 0, 1 -%}
+  {%- if reading_url_start == "/" -%}{%- assign title_url = title_url | relative_url -%}{%- endif -%}
+{%- endif -%}

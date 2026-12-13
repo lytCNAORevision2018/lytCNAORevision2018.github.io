@@ -1,0 +1,18 @@
+{% assign appearance = site.data.site_content.website.appearance %}
+<style id="website-appearance">
+{% for mode in appearance %}
+{% if mode[0] == 'light' %}html:not([data-theme="dark"]){
+{% elsif mode[0] == 'dark' %}html[data-theme="dark"]{
+{% endif %}
+{% for color in mode[1] %}
+{% case color[0] %}
+{% when 'text' %}--global-text-color:{{ color[1] | escape }};--global-masthead-link-color:{{ color[1] | escape }};
+{% when 'heading' %}--managed-heading-color:{{ color[1] | escape }};
+{% when 'muted' %}--global-text-color-light:{{ color[1] | escape }};--managed-secondary-color:{{ color[1] | escape }};--global-fig-caption-color:{{ color[1] | escape }};
+{% when 'link' %}--global-link-color:{{ color[1] | escape }};--global-link-color-hover:{{ color[1] | escape }};--global-link-color-visited:{{ color[1] | escape }};--global-masthead-link-color-hover:{{ color[1] | escape }};
+{% endcase %}
+{% endfor %}}
+{% endfor %}
+h1,h2,h3,h4,h5,h6,.home-intro__name,.cv-summary__name{color:var(--managed-heading-color,var(--global-text-color));}
+@media print{html,html[data-theme="dark"],html:not([data-theme="dark"]){--global-bg-color:#fff;--global-footer-bg-color:#fff;--global-text-color:#111;--managed-heading-color:#111;--global-text-color-light:#333;--managed-secondary-color:#333;--global-link-color:#17485c;--global-link-color-hover:#17485c;--global-link-color-visited:#17485c;}}
+</style>

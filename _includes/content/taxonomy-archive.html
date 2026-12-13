@@ -1,6 +1,6 @@
 <nav class="blog-feed__archives" aria-label="返回栏目"><a href="{{ '/notes/' | relative_url }}">笔记与习题</a><a href="{{ '/outside/' | relative_url }}">科研学习以外</a></nav>
-{% assign note_entries = site.data.site_content.notes | where: "published", true %}
-{% assign blog_entries = site.data.site_content.outsideResearch | where: "published", true %}
+{% assign note_entries = site.data.site_content.notes | where: "published", true | where_exp: "item", "item.archived != true" %}
+{% assign blog_entries = site.data.site_content.outsideResearch | where: "published", true | where_exp: "item", "item.archived != true" %}
 {% assign managed_entries = note_entries | concat: blog_entries %}
 {% assign native_groups = site[include.field] %}
 {% assign terms = "" | split: "" %}

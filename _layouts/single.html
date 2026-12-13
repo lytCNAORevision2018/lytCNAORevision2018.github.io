@@ -14,8 +14,13 @@ layout: default
   {% endunless %}
 {% endif %}
 
-<div id="main" role="main"{% if page.author_profile or layout.author_profile or page.sidebar %} class="main--with-sidebar"{% endif %}>
-  {% include sidebar.html %}
+{% assign show_sidebar = false %}
+{% if page.author_profile or layout.author_profile or page.sidebar %}{% assign show_sidebar = true %}{% endif %}
+{% if page.url == '/cv/' %}
+  {% if site.data.site_content.website.cv.visible == false or site.data.site_content.website.cv.sections.summary == false %}{% assign show_sidebar = false %}{% endif %}
+{% endif %}
+<div id="main" role="main"{% if show_sidebar %} class="main--with-sidebar"{% endif %}>
+  {% if show_sidebar %}{% include sidebar.html %}{% endif %}
 
   <article class="page" itemscope itemtype="http://schema.org/CreativeWork">
     {% if page.title %}<meta itemprop="headline" content="{{ page.title | markdownify | strip_html | strip_newlines | escape_once }}">{% endif %}

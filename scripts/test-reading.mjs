@@ -223,8 +223,9 @@ assert.match(noteFront, /tags: \["中文 标签","C\+\+","C#","<script>","A&B"\]
 assert.ok(![...files.values()].some(value => /私密分类|私密标签/.test(value)), "未公开标签不进入网页元数据");
 const withCvFile = structuredClone(content);
 withCvFile.cvDocuments = [entry("resume-file", {documentMode:"pdf",documentPdf:`/images/talk-documents/${documentOwner("cvDocuments","resume-file")}/doc-0123456789abcdefabcd/document.pdf`})];
+withCvFile.cvMaterials = [entry("cv-supporting-file", {documentMode:"pdf",documentPdf:`/images/talk-documents/${documentOwner("cvMaterials","cv-supporting-file")}/doc-0123456789abcdefabcd/document.pdf`})];
 assert.deepEqual(validateContent(withCvFile), []);
-assert.equal((await articleFiles(toPublishedContent(withCvFile, "2026-12-03"))).size, files.size, "上传的简历由CV页面显示，不生成额外的阅读地址");
+assert.deepEqual(await articleFiles(toPublishedContent(withCvFile, "2026-12-03")), files, "简历和支撑材料均不额外生成独立阅读页");
 assert.ok(hasArticle({ readingMode: "page" }));
 assert.equal(hasArticle({ body: "正文", readingMode: "external" }), false);
 const retained = structuredClone(content);

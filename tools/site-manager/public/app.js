@@ -2,6 +2,7 @@ import { createItemId, normalizeLegacyItemIds } from "./item-ids.mjs";
 import { identifyLink, linkKinds, awardCategory, awardCategories, readingSections } from "./content-options.mjs";
 import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mjs";
 import { appearanceDefaults, cvSectionDefinitions, displayColorFields, displayContrast, isDisplayColor, isPageSlug } from "./display-options.mjs";
+import { createTimelineEditor } from "./timeline-editor.mjs";
 
 const cvAttachmentSections = ["cvDocuments", "cvMaterials"];
 const paletteLabels = { light: "浅色主题", dark: "深色主题" };
@@ -50,6 +51,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     editing: null,
     toastTimer: null
   };
+  const timelineEditor = createTimelineEditor({ getContent: () => state.content, getSiteUrl: () => state.siteUrl, onDirty: markDirty, onMessage: showToast });
 
   if (!token) {
     sessionError.hidden = false;
@@ -155,6 +157,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     const buttons = [
       { key: "website", label: "网站形象", count: "" },
       { key: "home", label: "首页编排", count: "" },
+      { key: "timeline", label: "时间轴与可视化", count: "" },
       { key: "text", label: "文字与页脚", count: "" },
       { key: "appearance", label: "字体与颜色", count: "" },
       { key: "cvDisplay", label: "简历显示", count: "" },
@@ -538,6 +541,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     if (state.activeSection === "profile") renderProfile();
     else if (state.activeSection === "website") renderWebsite();
     else if (state.activeSection === "home") renderHome();
+    else if (state.activeSection === "timeline") timelineEditor.render(editor);
     else if (state.activeSection === "text") renderText();
     else if (state.activeSection === "cvDisplay") renderCvDisplay();
     else if (state.activeSection === "appearance") renderAppearance();
@@ -1182,6 +1186,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
 
   editor.addEventListener("input", (event) => {
     if (state.busy) return;
+    if (timelineEditor.handleInput(event)) return;
     const target = event.target;
     if (target.hasAttribute("data-awards-visible")) {
       const website = state.content.website ||= {};
@@ -1254,6 +1259,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
 
   editor.addEventListener("change", (event) => {
     if (state.busy) return;
+    if (timelineEditor.handleChange(event)) return;
     if (event.target.dataset.taxonomyFilter) {
       const field = event.target.dataset.taxonomyFilter;
       const terms = taxonomyTerms(state.content[state.activeSection]);
@@ -1278,6 +1284,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
 
   editor.addEventListener("click", (event) => {
     if (state.busy) return;
+    if (timelineEditor.handleClick(event)) return;
     const resetPalette = event.target.closest("[data-reset-palette]");
     if (resetPalette) {
       const panel = resetPalette.closest("[data-palette]");

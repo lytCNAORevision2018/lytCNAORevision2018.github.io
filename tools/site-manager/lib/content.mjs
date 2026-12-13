@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readingSections, documentSections, linkKinds, identifyLink, awardCategories } from "../public/content-options.mjs";
 import { appearanceDefaults, cvSectionDefinitions, displayColorFields, isDisplayColor, isPageSlug } from "../public/display-options.mjs";
+import { resolveTimeline, validateTimeline } from "../public/timeline-options.mjs";
 
 export const websiteTextDefaults = JSON.parse(readFileSync(new URL("../../../_data/website_text.json", import.meta.url), "utf8"));
 
@@ -576,6 +577,7 @@ export function validateContent(content) {
   }
 
   inspectStrings(content, "content", errors);
+  errors.push(...validateTimeline(content));
   return errors;
 }
 
@@ -599,6 +601,12 @@ export function toPublishedContent(content, date) {
       delete item.bodyFormat;
       delete item.showToc;
     }
+  }
+  const timeline = published.website?.timeline;
+  if (timeline) {
+    if (Array.isArray(timeline.manual)) timeline.manual = timeline.manual.filter((item) => item.published === true);
+    // Always replace supplied or stale derived data before the public snapshot is written.
+    timeline.rendered = resolveTimeline(published);
   }
   return published;
 }

@@ -39,6 +39,7 @@
 node scripts/test-reading.mjs
 node scripts/test-content.mjs
 node scripts/test-item-links.mjs
+node scripts/test-timeline.mjs
 node scripts/test-site-manager.mjs
 node scripts/validate-content.mjs
 node scripts/audit-site.mjs --source
@@ -101,6 +102,7 @@ node scripts/audit-site.mjs --site _site
 - 每条阅读内容可选 `pageSlug` 自定义网址名称，留空继续使用 `id`；同栏目必须避免自定义名称与默认编号碰撞。变更网址时，由发布事务清理旧产物。`archived` 只改变列表归属，公开的独立页和所选附件继续保留。
 - `website.cv` 控制网页简历及分项展示，`website.appearance` 仅接受固定配色字段及六位 HEX；隐藏页面不会撤回已经公开的附件。多份简历支撑材料使用可选 `cvMaterials` 数组并复用受控附件事务，不加入首页模块。
 - 可选 `website.awards.visible` 是荣誉与奖项的全站展示开关，缺省沿用显示；关闭时覆盖首页、导航、栏目、简历和两种网站地图，不改变三类条目的逐项公开状态和局部开关。根目录 `sitemap.xml` 使用标准 Liquid，保留原生 sitemap 的集合、HTML 页面和静态 HTML/PDF 范围，并按此开关过滤奖项栏目。
+- 可选 `website.timeline` 管理首页时间轴，缺省关闭，包含来源、手工事件、可视化方式与独立外观；原条目的可选 `timeline` 仅覆盖时间轴中的日期与纳入方式，不改原时间。公开 JSON 的 `website.timeline.rendered` 由同一解析器在发布事务中重新生成，成品使用标准 Liquid 展示，源审计逐项比较派生结果。手工草稿不得进入公开 JSON；日历只接纳精确到日的事件，进行中条目以本次发布日期为统计基准。
 - `reading/` 是受管产物，不手工编辑；删除、取消公开、切换成外链或摘要时，发布事务同步移除产物。事务失败须恢复目录、内容 JSON、附件与暂存区。
 - LaTeX 使用 Pandoc 的沙箱文档解析器，不运行 TeX 编译、系统命令或自定义过滤器。输入的未知命令必须被报告，不能依赖转换器默认静默丢弃。
 - 本机已安装 ResearchBoost WSL 中的 Pandoc 3.1.3；Windows 管理器在没有本机 `pandoc` 时自动调用它。云端验证使用 Ubuntu 24.04 的同版软件包。

@@ -4,10 +4,12 @@ import { fileURLToPath } from "node:url";
 import { parseTalkDocumentPdf, resolvedWebsiteProfile, talkDocumentFiles, validateContent, documentItems } from "../tools/site-manager/lib/content.mjs";
 import { auditArticleFiles, articleFiles, renderBody } from "../tools/site-manager/lib/articles.mjs";
 import { readingSections, awardCategory, awardCategories } from "../tools/site-manager/public/content-options.mjs";
+import { resolveTimeline } from "../tools/site-manager/public/timeline-options.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "..");
 const expectedOrigin = "https://lytcnaorevision2018.github.io";
+const expectedSite = new URL(expectedOrigin);
 const ignoredDirectories = new Set([".git", ".site-manager", "_site", "node_modules", "tmp", "vendor"]);
 const textExtensions = new Set([".html", ".md", ".markdown", ".json", ".scss", ".yml", ".yaml"]);
 const forbiddenTemplateAssets = new Set([
@@ -20,16 +22,51 @@ const forbiddenTemplateAssets = new Set([
 const errors = [];
 const allowedExternalLinks = new Set();
 
+function parseAuditLink(value, base = expectedSite) {
+  const normalized = typeof value === "string" ? value.trim().replace(/&amp;/gi, "&") : "";
+  if (!normalized) return null;
+  try { return new URL(normalized, base); } catch { return null; }
+}
+
+function isHttpLink(url) {
+  return url !== null && (url.protocol === "http:" || url.protocol === "https:");
+}
+
+function isSiteLink(url) {
+  return isHttpLink(url) && url.hostname.replace(/\.$/u, "") === expectedSite.hostname;
+}
+
+function recognizePdf(url) {
+  if (!isHttpLink(url)) return false;
+  let target = url.pathname + url.search + url.hash;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try { target = decodeURIComponent(target); } catch { break; }
+  }
+  return /\.pdf(?:$|[/?#&=])/i.test(target)
+    || /(?:^|[?&#])(?:format|type|download|file|filename)=[^&#]*\bpdf\b/i.test(target)
+    || /application\/pdf/i.test(target);
+}
+
+function allowExternalLink(value) {
+  const url = parseAuditLink(value);
+  if (isHttpLink(url) && !isSiteLink(url) && !url.username && !url.password) allowedExternalLinks.add(url.href);
+}
+
 async function collectReadingLinks(content) {
-  for(const key of readingSections) for(const item of content[key] || []) {
-    if(!item.published)continue;
-    for(const link of item.links || []) if(/^https?:\/\//.test(link.url || ""))allowedExternalLinks.add(link.url);
-    if(item.body && item.readingMode !== "external" && item.readingMode !== "summary") {
-      try { for(const url of (await renderBody(item.body,item.bodyFormat || "markdown")).links) { if(/^https?:\/\//.test(url))allowedExternalLinks.add(url); } }
-      catch(error){fail(`“${item.title}”正文：${error.message}`);}
+  for (const key of readingSections) for (const item of content[key] || []) {
+    if (!item.published) continue;
+    for (const link of item.links || []) allowExternalLink(link.url);
+    if (item.body && item.readingMode !== "external" && item.readingMode !== "summary") {
+      try {
+        for (const url of (await renderBody(item.body, item.bodyFormat || "markdown")).links) allowExternalLink(url);
+      }
+      catch (error) { fail(`“${item.title}”正文：${error.message}`); }
     }
   }
-  for(const key of ["education","awards","skills"])for(const item of content[key] || [])for(const link of item.links || [])if(item.published && /^https?:\/\//.test(link.url || ""))allowedExternalLinks.add(link.url);
+  for (const key of ["education", "awards", "skills"]) for (const item of content[key] || []) if (item.published) {
+    for (const link of item.links || []) allowExternalLink(link.url);
+  }
+  for (const item of content.website?.timeline?.manual || []) if (item.published) allowExternalLink(item.url);
 }
 
 function fail(message) {
@@ -40,11 +77,10 @@ function publicPdfPaths(content) {
   return new Set(documentItems(content).filter((talk) => talk.published && talk.documentMode === "pdf" && parseTalkDocumentPdf(talk.documentPdf)?.itemId === talk.documentOwner).map((talk) => talk.documentPdf));
 }
 
-function allowedPdfUrl(value, allowed) {
-  try {
-    const url = new URL(value, `${expectedOrigin}/`);
-    return (url.origin === expectedOrigin && !url.search && allowed.has(url.pathname)) || (url.origin !== expectedOrigin && allowedExternalLinks.has(value.replaceAll("&amp;","&")));
-  } catch { return false; }
+function allowedPdfUrl(url, allowed) {
+  if (!isHttpLink(url) || url.username || url.password) return false;
+  if (isSiteLink(url)) return url.origin === expectedOrigin && !url.search && allowed.has(url.pathname);
+  return allowedExternalLinks.has(url.href);
 }
 
 async function auditPdfFile(path, root, allowed) {
@@ -135,6 +171,8 @@ function contentLinks(content) {
       for (const link of item.links || []) if (link.url) links.push(link.url);
     }
   }
+  for (const item of content.website?.timeline?.manual || []) if (item.published && item.url) links.push(item.url);
+  for (const item of content.website?.timeline?.rendered?.entries || []) if (item.url) links.push(item.url);
   return links;
 }
 
@@ -144,6 +182,11 @@ async function auditSource() {
   await collectReadingLinks(content);
   const allowedPdfs = publicPdfPaths(content);
   for (const message of validateContent(content)) fail(`内容数据：${message}`);
+  if (content.website?.timeline) {
+    const timeline = content.website.timeline;
+    if ((timeline.manual || []).some(item => item.published !== true)) fail("公开时间轴设置包含未选择公开的手工事件。");
+    if (JSON.stringify(timeline.rendered) !== JSON.stringify(resolveTimeline(content))) fail("时间轴生成结果与原栏目、公开状态或日期设置不一致，请通过管理器重新发布。");
+  }
 
   if (!content.meta?.siteUrl?.startsWith("https://") || !content.meta.siteUrl.endsWith("/")) {
     fail("meta.siteUrl 必须是以 / 结尾的 HTTPS 地址。");
@@ -172,7 +215,7 @@ async function auditSource() {
       fail(`${name} 仍包含模板占位信息。`);
     }
     for (const match of (name === "_data/site_content.json" ? "" : text).matchAll(/(?:https?:\/\/|\/)[^\s"'<>]*\.pdf(?:[?#][^\s"'<>]*)?/gi)) {
-      if (!allowedPdfUrl(match[0], allowedPdfs)) fail(`${name} 含有未选择公开的 PDF 引用：${match[0]}`);
+      if (!allowedPdfUrl(parseAuditLink(match[0]), allowedPdfs)) fail(`${name} 含有未选择公开的 PDF 引用：${match[0]}`);
     }
     if (/\b(?:paperurl|slidesurl|bibtexurl)\b|Download (?:Paper|Slides|Bibtex)/i.test(text)) {
       fail(`${name} 仍保留旧的下载模板字段。`);
@@ -204,11 +247,16 @@ async function auditSource() {
     const permalink = text.match(/^permalink:\s*["']?([^\s"']+)/m)?.[1];
     if (permalink) permalinks.add(permalink);
   }
+  async function sourceLinkExists(url) {
+    let pathname;
+    try { pathname = decodeURIComponent(url.pathname); } catch { return false; }
+    if (permalinks.has(pathname) || permalinks.has(pathname.endsWith("/index.html") ? pathname.slice(0, -10) : pathname + "/")) return true;
+    return resolveBuiltTarget(repositoryRoot, url.pathname);
+  }
   for (const link of contentLinks(content)) {
-    if (!link.startsWith("/")) continue;
-    const pathname = link.split(/[?#]/, 1)[0];
-    const physicalPath = resolve(repositoryRoot, pathname.replace(/^\/+/, ""));
-    if (!permalinks.has(pathname) && !(await exists(physicalPath))) fail(`站内链接不存在：${link}`);
+    const url = parseAuditLink(link);
+    if (recognizePdf(url) && !allowedPdfUrl(url, allowedPdfs)) fail(`时间轴或资料链接引用了未选择公开的 PDF：${link}`);
+    if (isSiteLink(url) && !(await sourceLinkExists(url))) fail(`站内链接不存在：${link}`);
   }
   if (content.profile.avatar && !content.profile.avatar.includes("://")) {
     const avatarPath = resolve(repositoryRoot, "images", content.profile.avatar);
@@ -222,10 +270,12 @@ async function auditSource() {
   try { for(const error of await auditArticleFiles(repositoryRoot,content))fail(error); }catch(error){fail(error.message);}
   for(const key of readingSections)for(const item of content[key] || [])if(item.published && item.body && item.readingMode !== "external" && item.readingMode !== "summary") {
     try { for(const url of (await renderBody(item.body,item.bodyFormat || "markdown")).links) {
-      if(!url.startsWith("/"))continue;
-      const pathname = url.split(/[?#]/)[0];
-      if(pathname.startsWith("/images/talk-documents/") && !documentItems(content).filter(i=>i.published).flatMap(talkDocumentFiles).includes(pathname))fail(`正文引用了未选择公开的附件：${pathname}`);
-      if(!permalinks.has(pathname) && !(await exists(resolve(repositoryRoot,pathname.slice(1)))))fail(`正文站内链接不存在：${url}`);
+      const link = parseAuditLink(url);
+      if (!isSiteLink(link)) continue;
+      const pathname = decodeURIComponent(link.pathname);
+      if (pathname.startsWith("/images/talk-documents/") && !documentItems(content).filter(i=>i.published).flatMap(talkDocumentFiles).includes(pathname)) fail(`正文引用了未选择公开的附件：${pathname}`);
+      if (recognizePdf(link) && !allowedPdfUrl(link, allowedPdfs)) fail(`正文引用了未选择公开的 PDF：${url}`);
+      if (!(await sourceLinkExists(link))) fail(`正文站内链接不存在：${url}`);
     }}catch(error){fail(error.message);}
   }
 }
@@ -251,9 +301,24 @@ async function auditBuiltSite(siteDirectory) {
     const html = await readFile(path, "utf8");
     const name = relative(siteDirectory, path).replaceAll("\\", "/");
     const isRedirect = /http-equiv=["']refresh["']/i.test(html);
+    const timeline = managedContent.website?.timeline;
+    const timelineData = timeline?.rendered;
+    const isHome = documentUrlPath(siteDirectory, path) === "/";
+    const timelineExpected = isHome && timeline?.visible === true && timelineData?.entries?.length > 0;
+    const timelineFound = /\bid=["']home-timeline["']/.test(html);
+    if (timelineFound !== Boolean(timelineExpected)) fail(`${name} 的首页时间轴整体显示状态与设置不一致。`);
+    const timelineKeys = [...html.matchAll(/\bdata-timeline-key=["']([^"']+)["']/g)].map(match => match[1]);
+    if (timelineKeys.length && !timelineExpected) fail(`${name} 在首页时间轴关闭或无公开条目时仍输出事件。`);
+    if (timelineExpected) {
+      const expectedKeys = new Set([...(timelineData.intervals || []), ...(timelineData.milestones || []), ...(timelineData.calendarEvents || [])].map(item => item.key));
+      if (!timelineKeys.length) fail(`${name} 的首页时间轴没有事件内容。`);
+      for (const key of timelineKeys) if (!expectedKeys.has(key)) fail(`${name} 存在非当前公开时间轴的事件：${key}`);
+      if (!(await exists(resolve(siteDirectory,"assets/js/timeline.js")))) fail("构建产物缺少时间轴交互脚本。");
+    }
     const awardsHidden = managedContent.website?.awards?.visible === false;
     if (awardsHidden) {
       if (/class="award-group"|id="section-(?:cv-)?awards"/.test(html)) fail(`${name} 在全站关闭荣誉与奖项后仍显示荣誉条目。`);
+      if (/data-timeline-section=["']awards["']/.test(html)) fail(`${name} 在全站关闭荣誉与奖项后仍输出关联时间轴事件。`);
       const managedNavigation = html.match(/<nav\b[^>]*aria-label=["']主导航["'][^>]*>[\s\S]*?<\/nav>/i)?.[0] || "";
       const managedLinks = documentUrlPath(siteDirectory, path) === '/sitemap/' ? html : managedNavigation;
       if (!isRedirect && /<a\b[^>]*href=["'](?:https:\/\/lytcnaorevision2018\.github\.io)?\/awards\/["']/i.test(managedLinks)) fail(`${name} 在全站关闭荣誉与奖项后仍保留导航或地图入口。`);
@@ -313,18 +378,16 @@ async function auditBuiltSite(siteDirectory) {
       const tag = match[0];
       const value = match[3].trim();
       if (!value || value.startsWith("#") || /^(?:mailto|tel|data|blob):/i.test(value)) continue;
-      let url;
-      try {
-        url = new URL(value, pageUrl);
-      } catch {
+      const url = parseAuditLink(value, pageUrl);
+      if (!url) {
         fail(`${name} 含有无效地址：${value}`);
         continue;
       }
-      if (/\.pdf$/i.test(url.pathname) && !allowedPdfUrl(value, allowedPdfs)) fail(`${name} 含有未选择公开的 PDF 地址：${value}`);
-      if (url.origin === expectedOrigin && !(await resolveBuiltTarget(siteDirectory, url.pathname))) {
+      if (recognizePdf(url) && !allowedPdfUrl(url, allowedPdfs)) fail(`${name} 含有未选择公开的 PDF 地址：${value}`);
+      if (isSiteLink(url) && !(await resolveBuiltTarget(siteDirectory, url.pathname))) {
         fail(`${name} 的站内资源不存在：${value}`);
       }
-      if (match[1].toLowerCase() === "a" && url.origin !== expectedOrigin && /target=["']_blank["']/i.test(tag)) {
+      if (match[1].toLowerCase() === "a" && !isSiteLink(url) && /target=["']_blank["']/i.test(tag)) {
         const relValue = extractAttribute(tag, /<a\b[^>]*>/i, "rel");
         if (!/\bnoopener\b/.test(relValue) || !/\bnoreferrer\b/.test(relValue)) {
           fail(`${name} 的外部新窗口链接缺少 noopener noreferrer：${value}`);

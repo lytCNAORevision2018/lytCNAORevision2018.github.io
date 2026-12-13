@@ -44,6 +44,9 @@ redirect_from:
 
 {% if home.introduction and home.introduction != "" %}<div class="home-welcome">{{ home.introduction | escape | newline_to_br }}</div>{% endif %}
 
+{% assign timeline_position = data.website.timeline.position | default: 'before' %}
+{% if timeline_position == 'before' %}{% include content/home-timeline.html %}{% endif %}
+
 {% assign home_sections = home.sections %}
 {% if home_sections == nil %}{% assign home_sections = site.data.home_sections %}{% endif %}
 {% for section in home_sections %}
@@ -54,3 +57,5 @@ redirect_from:
     {% include content/section.html id=section.key title=section.title description=section.description items=items href=target.url limit=section.limit %}
   {% endif %}
 {% endfor %}
+
+{% if timeline_position != 'before' %}{% include content/home-timeline.html %}{% endif %}

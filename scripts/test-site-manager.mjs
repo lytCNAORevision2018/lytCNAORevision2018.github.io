@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { contentTestFixture } from "./content-test-fixture.mjs";
 
 const execFileAsync = promisify(execFile);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -110,13 +111,15 @@ async function createFakePdfTools(root) {
   return directory;
 }
 
-async function copyWorkingTree(target) {
+async function copyWorkingTree(target, { synthetic = false } = {}) {
   await cp(sourceRepository, target, {
     recursive: true,
     filter(source) {
-      const path = relative(sourceRepository, source);
+      const path = relative(sourceRepository, source).split(sep).join("/");
       if (!path) return true;
-      return !path.split(sep).some((part) => excludedCopyDirectories.has(part));
+      if (synthetic && (path === "_data/site_content.json" || path === "reading" ||
+          path === "images/talk-documents" || /^images\/(?:profile-user|website-profile)\./.test(path))) return false;
+      return !path.split("/").some((part) => excludedCopyDirectories.has(part));
     }
   });
 }
@@ -138,13 +141,13 @@ function baselineTalk() {
   };
 }
 
-async function createScenario(root, { withBaselineTalk = false } = {}) {
+async function createScenario(root, { withBaselineTalk = false, initialContent } = {}) {
   const repository = join(root, "repository");
   const origin = join(root, "origin.git");
-  await copyWorkingTree(repository);
+  await copyWorkingTree(repository, { synthetic: initialContent !== undefined });
 
   const contentPath = join(repository, "_data", "site_content.json");
-  const content = JSON.parse(await readFile(contentPath, "utf8"));
+  const content = initialContent ? structuredClone(initialContent) : JSON.parse(await readFile(contentPath, "utf8"));
   content.meta.siteUrl = "https://127.0.0.1:1/";
   content.profile.avatar = "";
   for (const name of Object.keys(content.profile.links || {})) content.profile.links[name] = "";
@@ -969,6 +972,139 @@ async function testAwardsGlobalDisplay(root) {
   } finally { await manager.stop(); }
 }
 
+async function testHomeTimeline(root) {
+  const scenarioRoot = join(root, "home-timeline");
+  await mkdir(scenarioRoot, { recursive: true });
+  const baseline = contentTestFixture();
+  const item = (id, fields = {}) => ({ id, title: id, published: true, featured: false, highlights: [], tags: [], links: [], ...fields });
+  baseline.education = [item("timeline-education-range", { period: "2020.09 - 2024.06" })];
+  baseline.projects = [
+    item("timeline-project-override", { period: "2021 年春季", timeline: { kind: "interval", start: "2024-02", end: "2024-08" }, body: "## 测试项目正文", readingMode: "page", pageSlug: "timeline-custom-project" }),
+    item("timeline-private-project", { published: false, period: "2024.01 - 2024.10" }),
+    item("timeline-excluded-project", { period: "2024.03 - 2024.05", timeline: { included: false } })
+  ];
+  baseline.experiences = [item("timeline-practice-range", { period: "2025年6月 - 2025年9月" })];
+  baseline.awards = [item("timeline-award-day", { category: "scholarship", date: "2025-11-30" })];
+  baseline.talks = [item("timeline-disabled-source", { date: "2025-08-04" })];
+  baseline.notes = [
+    item("timeline-note-day", { date: "2026-01-14" }),
+    item("timeline-note-month", { date: "2026-02" }),
+    item("timeline-archived-note", { date: "2025-08-06", archived: true })
+  ];
+  const scenario = await createScenario(scenarioRoot, { initialContent: baseline });
+  const manager = await startManager(scenario, scenarioRoot);
+  try {
+    const working = async () => {
+      const response = await manager.request("/api/content");
+      assert.equal(response.status, 200, JSON.stringify(response.payload));
+      return response.payload;
+    };
+    const requestSave = (content, current) => manager.request("/api/content", {
+      method: "PUT", body: { content, baseRevision: current.revision, baseCommit: current.baseCommit }
+    });
+    const save = async (content) => {
+      const current = await working();
+      const saved = await requestSave(content, current);
+      assert.equal(saved.status, 200, JSON.stringify(saved.payload));
+      const reloaded = await working();
+      assert.equal(reloaded.revision, saved.payload.revision, "保存后重新读取必须得到同一份草稿");
+      return reloaded;
+    };
+    const publishCandidate = async ({ revision }) => {
+      const response = await manager.request("/api/publish", { method: "POST", body: { revision, commitMessage: "Isolated homepage timeline candidate" } });
+      assert.equal(response.status, 503, JSON.stringify(response.payload));
+      assert.match(response.payload.message, /GitHub Actions/, "本地 bare origin 必须触发真正的发布门禁");
+      const { head } = await assertCandidateState(scenario);
+      return JSON.parse((await git(scenario.repository, ["show", `${head}:_data/site_content.json`])).stdout);
+    };
+    const initial = await working();
+    assert.notEqual(initial.content.website?.timeline?.visible, true, "旧资料默认不显示时间轴");
+    const content = structuredClone(initial.content);
+    content.website ||= {};
+    content.website.home = { sections: [{ key: "education", title: "教育经历", description: "", visible: false, source: "published", limit: 3 }] };
+    const settings = {
+      visible: false, view: "combined", title: "隔离测试时间轴", selection: "published",
+      sources: ["education", "projects", "experiences", "awards", "notes"],
+      rangeStart: "2019", rangeEnd: "2027",
+      manual: [
+        { id: "timeline-manual-public", title: "timeline-manual-public", kind: "milestone", start: "2025-05-02", published: true },
+        { id: "timeline-manual-private", title: "timeline-manual-private", kind: "milestone", start: "2025-05-03", published: false }
+      ],
+      appearance: {
+        fontFamily: "serif", titleSize: 26, bodySize: 17, metaSize: 13, rowHeight: 48, nodeSize: 12, lineWidth: 3,
+        light: { text: "#203548" }, dark: { text: "#e4eef6" }
+      }
+    };
+    content.website.timeline = settings;
+    for (const mode of ["gantt", "timeline", "combined", "calendar"]) {
+      settings.view = mode;
+      const saved = await save(content);
+      const reloaded = saved.content.website.timeline;
+      assert.equal(reloaded.view, mode);
+      assert.equal(reloaded.visible, false, "切换表现形式不能自动公开时间轴");
+      for (const key of ["rangeStart", "rangeEnd", "manual", "appearance", "sources"]) {
+        assert.deepEqual(reloaded[key], settings[key], `保存与重载必须保留 ${key}`);
+      }
+      assert.equal(saved.content.projects[0].period, "2021 年春季", "时间轴改期不能回写原栏目日期");
+      assert.deepEqual(saved.content.projects[0].timeline, baseline.projects[0].timeline);
+    }
+    const hidden = await publishCandidate(await working());
+    assert.equal(hidden.website.timeline.visible, false);
+    assert.doesNotMatch(JSON.stringify(hidden.website.timeline), /timeline-manual-private/);
+    assert.deepEqual((await working()).content.website.timeline.manual, settings.manual, "总开关关闭不能删除手工草稿");
+
+    settings.visible = true;
+    settings.view = "combined";
+    content.website.awards = { visible: false };
+    const spoofed = structuredClone(content);
+    spoofed.website.timeline.rendered = { version: 1, entries: [{ title: "timeline-forged-public-entry" }] };
+    const spoofResponse = await requestSave(spoofed, await working());
+    let enabled;
+    if (spoofResponse.status === 200) {
+      enabled = await working();
+      assert.equal(enabled.revision, spoofResponse.payload.revision);
+    } else {
+      assert.ok([400, 422].includes(spoofResponse.status), JSON.stringify(spoofResponse.payload));
+      enabled = await save(content);
+    }
+    const awardsOff = await publishCandidate(enabled);
+    const rendered = awardsOff.website.timeline.rendered;
+    assert.ok(rendered, "可见时间轴的公开候选必须从本次资料生成渲染模型");
+    const byTitle = (list) => list.map(({ title }) => title).sort();
+    assert.deepEqual(byTitle(rendered.entries), [
+      "timeline-education-range", "timeline-manual-public", "timeline-note-day", "timeline-note-month", "timeline-practice-range", "timeline-project-override"
+    ].sort());
+    const interval = rendered.intervals.find(({ title }) => title === "timeline-project-override");
+    assert.ok(interval, "项目的单独时间覆盖必须生成时段");
+    assert.equal(interval.start, "2024-02");
+    assert.equal(interval.end, "2024-08");
+    assert.match(interval.periodLabel, /2024/);
+    assert.doesNotMatch(interval.periodLabel, /2021/);
+    assert.equal(interval.url, "/reading/projects/timeline-custom-project/");
+    assert.equal(rendered.range.start, "2019-01-01");
+    assert.equal(rendered.range.end, "2027-12-31");
+    assert.ok(interval.left > 0 && interval.width > 0 && interval.left + interval.width < 100);
+    assert.ok(rendered.range.ticks.length > 1);
+    assert.equal(awardsOff.website.home.sections[0].visible, false, "时间轴来源独立于首页教育经历模块");
+    assert.equal(awardsOff.projects[0].period, "2021 年春季");
+    assert.equal(awardsOff.awards[0].date, "2025-11-30", "关闭奖项只影响显示，不删除原栏目的公开资料");
+    assert.deepEqual(byTitle(rendered.calendarEvents), ["timeline-manual-public", "timeline-note-day"].sort(), "日历不应把只有月份的条目排到某一天");
+    assert.doesNotMatch(JSON.stringify(awardsOff.website.timeline), /timeline-(?:forged-public-entry|manual-private|private-project|archived-note|excluded-project|disabled-source|award-day)/);
+
+    // Reopening awards must derive the milestone afresh from the retained item.
+    content.website.awards.visible = true;
+    settings.view = "calendar";
+    const restored = await publishCandidate(await save(content));
+    assert.equal(restored.website.timeline.view, "calendar");
+    assert.deepEqual(byTitle(restored.website.timeline.rendered.calendarEvents), ["timeline-award-day", "timeline-manual-public", "timeline-note-day"].sort());
+    assert.ok(restored.website.timeline.rendered.milestones.some(({ title }) => title === "timeline-award-day"));
+    const finalDraft = (await working()).content;
+    assert.deepEqual(finalDraft.website.timeline.manual, settings.manual);
+    assert.equal(finalDraft.projects.find(({ id }) => id === "timeline-private-project").published, false);
+    assert.equal(finalDraft.notes.find(({ id }) => id === "timeline-archived-note").archived, true);
+  } finally { await manager.stop(); }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), "site-manager-integration-"));
 try {
   await testPendingCandidateAfterCodeUpdate(temporaryRoot);
@@ -977,6 +1113,8 @@ try {
   console.log("课程 / 博客独立页、实践 PDF、外部 PDF、LaTeX 预览、公开过滤与回滚测试通过。");
   await testLegacyItemIds(temporaryRoot);
   console.log("旧页面编号兼容、三项保留与并发保存保护测试通过。");
+  await testHomeTimeline(temporaryRoot);
+  console.log("首页时间轴设置往返、条目覆盖与筛选、原子公开候选和日历日期测试通过。");
   await testAwardsGlobalDisplay(temporaryRoot);
   console.log("荣誉与奖项全站开关保存、恢复、公开过滤与候选发布测试通过。");
   await testMediaAndCandidateTransactions(temporaryRoot);

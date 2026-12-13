@@ -36,6 +36,9 @@ jobs:
       - name: Test custom item links
         run: node scripts/test-item-links.mjs
 
+      - name: Test timeline dates and public views
+        run: node scripts/test-timeline.mjs
+
       - name: Test site manager transactions
         run: node scripts/test-site-manager.mjs
 

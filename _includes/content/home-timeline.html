@@ -1,0 +1,182 @@
+{%- assign timeline_settings = site.data.site_content.website.timeline -%}
+{%- assign timeline_data = timeline_settings.rendered -%}
+{%- assign timeline_interval_count = timeline_data.intervals.size | default: 0 -%}
+{%- assign timeline_milestone_count = timeline_data.milestones.size | default: 0 -%}
+{%- assign timeline_calendar_count = timeline_data.calendarEvents.size | default: 0 -%}
+{%- assign timeline_configured_year = timeline_settings.calendarYear | default: 0 | plus: 0 -%}
+{%- assign timeline_calendar_available = false -%}
+{%- if timeline_calendar_count > 0 or timeline_configured_year > 0 -%}{%- assign timeline_calendar_available = true -%}{%- endif -%}
+{%- if timeline_settings.visible == true and timeline_data.version == 1 and timeline_data.entries.size > 0 -%}
+{%- assign timeline_initial_view = timeline_settings.view | default: 'combined' -%}
+{%- if timeline_initial_view == 'gantt' and timeline_interval_count == 0 -%}{%- assign timeline_initial_view = 'combined' -%}{%- endif -%}
+{%- if timeline_initial_view == 'timeline' and timeline_milestone_count == 0 -%}{%- assign timeline_initial_view = 'combined' -%}{%- endif -%}
+{%- if timeline_initial_view == 'calendar' and timeline_calendar_available == false -%}{%- assign timeline_initial_view = 'combined' -%}{%- endif -%}
+{%- if timeline_initial_view == 'combined' -%}
+  {%- if timeline_interval_count == 0 and timeline_milestone_count == 0 -%}{%- assign timeline_initial_view = 'calendar' -%}
+  {%- elsif timeline_interval_count == 0 -%}{%- assign timeline_initial_view = 'timeline' -%}
+  {%- elsif timeline_milestone_count == 0 -%}{%- assign timeline_initial_view = 'gantt' -%}{%- endif -%}
+{%- endif -%}
+{%- assign timeline_view_count = 0 -%}
+{%- if timeline_interval_count > 0 -%}{%- assign timeline_view_count = timeline_view_count | plus: 1 -%}{%- endif -%}
+{%- if timeline_milestone_count > 0 -%}{%- assign timeline_view_count = timeline_view_count | plus: 1 -%}{%- endif -%}
+{%- if timeline_calendar_available -%}{%- assign timeline_view_count = timeline_view_count | plus: 1 -%}{%- endif -%}
+{%- assign timeline_switch = false -%}
+{%- if timeline_settings.allowViewSwitch != false and timeline_view_count > 1 -%}{%- assign timeline_switch = true -%}{%- endif -%}
+{%- assign timeline_show_intervals = false -%}
+{%- assign timeline_show_milestones = false -%}
+{%- assign timeline_show_calendar = false -%}
+{%- if timeline_interval_count > 0 -%}
+  {%- if timeline_switch or timeline_initial_view == 'combined' or timeline_initial_view == 'gantt' -%}{%- assign timeline_show_intervals = true -%}{%- endif -%}
+{%- endif -%}
+{%- if timeline_milestone_count > 0 -%}
+  {%- if timeline_switch or timeline_initial_view == 'combined' or timeline_initial_view == 'timeline' -%}{%- assign timeline_show_milestones = true -%}{%- endif -%}
+{%- endif -%}
+{%- if timeline_calendar_available -%}
+  {%- if timeline_switch or timeline_initial_view == 'calendar' -%}{%- assign timeline_show_calendar = true -%}{%- endif -%}
+{%- endif -%}
+{%- assign timeline_visible_node_sets = '' | split: ',' -%}
+{%- if timeline_show_intervals -%}{%- assign timeline_visible_node_sets = timeline_visible_node_sets | concat: timeline_data.intervals -%}{%- endif -%}
+{%- if timeline_show_milestones -%}{%- assign timeline_visible_node_sets = timeline_visible_node_sets | concat: timeline_data.milestones -%}{%- endif -%}
+{%- if timeline_show_calendar -%}{%- assign timeline_visible_node_sets = timeline_visible_node_sets | concat: timeline_data.calendarEvents -%}{%- endif -%}
+{%- assign timeline_source_count = timeline_visible_node_sets | map: 'section' | uniq | size -%}
+{%- assign timeline_filter = false -%}
+{%- if timeline_settings.allowFilter != false and timeline_source_count > 1 -%}{%- assign timeline_filter = true -%}{%- endif -%}
+{%- assign timeline_appearance = timeline_settings.appearance -%}
+{%- assign timeline_font = timeline_appearance.fontFamily | default: 'inherit' -%}
+{%- assign timeline_fonts = 'inherit,sans,serif,mono' | split: ',' -%}
+{%- unless timeline_fonts contains timeline_font -%}{%- assign timeline_font = 'inherit' -%}{%- endunless -%}
+<style>
+#home-timeline {
+  --timeline-title-size: {{ timeline_appearance.titleSize | default: 24 | plus: 0 | at_least: 18 | at_most: 40 }}px;
+  --timeline-body-size: {{ timeline_appearance.bodySize | default: 16 | plus: 0 | at_least: 12 | at_most: 24 }}px;
+  --timeline-meta-size: {{ timeline_appearance.metaSize | default: 14 | plus: 0 | at_least: 12 | at_most: 22 }}px;
+  --timeline-row-height: {{ timeline_appearance.rowHeight | default: 50 | plus: 0 | at_least: 32 | at_most: 88 }}px;
+  --timeline-node-size: {{ timeline_appearance.nodeSize | default: 10 | plus: 0 | at_least: 6 | at_most: 16 }}px;
+  --timeline-line-width: {{ timeline_appearance.lineWidth | default: 2 | plus: 0 | at_least: 1 | at_most: 4 }}px;
+}
+{% assign timeline_modes = 'light,dark' | split: ',' %}
+{% assign timeline_color_fields = 'text,heading,muted,link,background,line,education,projects,experiences,awards,talks,notes,outsideResearch,custom' | split: ',' %}
+{% assign timeline_primary_fields = 'text,heading,muted,link,background,line' | split: ',' %}
+{% for timeline_mode in timeline_modes %}
+{% if timeline_appearance[timeline_mode] %}
+{% if timeline_mode == 'light' %}html:not([data-theme="dark"]) #home-timeline {% else %}html[data-theme="dark"] #home-timeline {% endif %}{
+{% for timeline_field in timeline_color_fields %}
+{% assign timeline_color = timeline_appearance[timeline_mode][timeline_field] | strip | downcase %}
+{% assign timeline_color_head = timeline_color | slice: 0, 1 %}
+{% assign timeline_color_tail = timeline_color | slice: 1, 6 | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9' | remove: 'a' | remove: 'b' | remove: 'c' | remove: 'd' | remove: 'e' | remove: 'f' %}
+{% if timeline_color.size == 7 and timeline_color_head == '#' and timeline_color_tail == '' %}
+  --timeline-{% unless timeline_primary_fields contains timeline_field %}source-{% endunless %}{{ timeline_field | downcase }}: {{ timeline_color }};
+{% endif %}
+{% endfor %}
+}
+{% endif %}
+{% endfor %}
+</style>
+<section class="home-timeline" id="home-timeline" aria-labelledby="home-timeline-title" data-home-timeline data-timeline-font="{{ timeline_font }}" data-timeline-initial-view="{{ timeline_initial_view | escape }}">
+  <header class="home-timeline__header">
+    <h2 id="home-timeline-title">{{ timeline_settings.title | default: '经历与进展' | escape }}</h2>
+    {% assign timeline_description = timeline_settings.description | strip %}
+    {% if timeline_description != '' %}<p>{{ timeline_description | escape | newline_to_br }}</p>{% endif %}
+  </header>
+  {% if timeline_switch or timeline_filter %}
+  <div class="home-timeline__controls" data-timeline-controls hidden>
+    {% if timeline_switch %}<div class="home-timeline__view-controls" role="group" aria-label="时间轴展示方式">
+      {% if timeline_show_intervals and timeline_show_milestones %}<button type="button" data-timeline-view="combined" aria-controls="home-timeline-gantt home-timeline-timeline" aria-pressed="{% if timeline_initial_view == 'combined' %}true{% else %}false{% endif %}">甘特图＋里程碑</button>{% endif %}
+      {% if timeline_show_intervals %}<button type="button" data-timeline-view="gantt" aria-controls="home-timeline-gantt" aria-pressed="{% if timeline_initial_view == 'gantt' %}true{% else %}false{% endif %}">甘特图</button>{% endif %}
+      {% if timeline_show_milestones %}<button type="button" data-timeline-view="timeline" aria-controls="home-timeline-timeline" aria-pressed="{% if timeline_initial_view == 'timeline' %}true{% else %}false{% endif %}">里程碑</button>{% endif %}
+      {% if timeline_show_calendar %}<button type="button" data-timeline-view="calendar" aria-controls="home-timeline-calendar" aria-pressed="{% if timeline_initial_view == 'calendar' %}true{% else %}false{% endif %}">活动日历</button>{% endif %}
+    </div>{% endif %}
+    {% if timeline_filter %}<div class="home-timeline__source-controls" role="group" aria-label="按栏目筛选时间轴">
+      {% for timeline_source in timeline_data.sources %}
+        {% assign timeline_source_nodes = timeline_visible_node_sets | where: 'section', timeline_source.key %}
+        {% if timeline_source_nodes.size > 0 %}<label data-timeline-source="{{ timeline_source.key | escape }}"><input type="checkbox" value="{{ timeline_source.key | escape }}" checked data-timeline-source-input><span class="home-timeline__tag">{{ timeline_source.label | escape }}</span></label>{% endif %}
+      {% endfor %}
+    </div>{% endif %}
+  </div>
+  {% endif %}
+  <p class="home-timeline__status" data-timeline-status role="status" aria-live="polite" aria-atomic="true" hidden></p>
+  {% assign timeline_panels = 'gantt,timeline,calendar' | split: ',' %}
+  {% for timeline_panel in timeline_panels %}
+    {% assign timeline_panel_count = 0 %}
+    {% case timeline_panel %}
+      {% when 'gantt' %}{% assign timeline_panel_count = timeline_interval_count %}{% assign timeline_nodes = timeline_data.intervals %}{% assign timeline_panel_label = '经历与项目时间段' %}
+      {% when 'timeline' %}{% assign timeline_panel_count = timeline_milestone_count %}{% assign timeline_nodes = timeline_data.milestones %}{% assign timeline_panel_label = '里程碑' %}
+      {% when 'calendar' %}{% if timeline_calendar_available %}{% assign timeline_panel_count = 1 %}{% endif %}{% assign timeline_nodes = timeline_data.calendarEvents %}{% assign timeline_panel_label = '活动日历' %}
+    {% endcase %}
+    {% if timeline_panel_count > 0 %}
+      {% assign timeline_panel_visible = false %}
+      {% if timeline_initial_view == timeline_panel %}{% assign timeline_panel_visible = true %}{% endif %}
+      {% if timeline_initial_view == 'combined' and timeline_panel != 'calendar' %}{% assign timeline_panel_visible = true %}{% endif %}
+  <section class="home-timeline__panel" id="home-timeline-{{ timeline_panel }}" aria-labelledby="home-timeline-{{ timeline_panel }}-title" data-timeline-panel="{{ timeline_panel }}"{% unless timeline_panel_visible %} hidden{% endunless %}>
+    <h3 id="home-timeline-{{ timeline_panel }}-title">{{ timeline_panel_label }}</h3>
+    {% if timeline_panel == 'gantt' %}
+    <div class="home-timeline__axis" aria-hidden="true">
+      <span class="home-timeline__axis-label">{{ timeline_data.range.startLabel | escape }} 至 {{ timeline_data.range.endLabel | escape }}</span>
+      <div class="home-timeline__tick-area">
+      {% for timeline_tick in timeline_data.range.ticks %}<span class="home-timeline__tick" style="--timeline-position: {{ timeline_tick.position | plus: 0 | at_least: 0 | at_most: 100 }}%">{{ timeline_tick.label | escape }}</span>{% endfor %}
+      </div>
+    </div>
+    {% elsif timeline_panel == 'calendar' %}
+    <p class="home-timeline__hint">日历只列出有具体日期的事件。</p>
+    <div class="home-timeline__calendar-enhancement" data-timeline-calendar-enhancement hidden>
+      <div class="home-timeline__calendar-controls">
+        <label for="home-timeline-year">年份</label>
+        <select id="home-timeline-year" data-timeline-year aria-controls="home-timeline-calendar-events">
+          {% assign timeline_years = timeline_data.calendarYears | reverse %}
+          {% if timeline_configured_year > 0 %}
+            {% unless timeline_years contains timeline_configured_year %}<option value="{{ timeline_configured_year | prepend: '0000' | slice: -4, 4 | escape }}" selected>{{ timeline_configured_year | escape }} 年</option>{% endunless %}
+          {% endif %}
+          {% for timeline_year in timeline_years %}<option value="{{ timeline_year | prepend: '0000' | slice: -4, 4 | escape }}"{% if timeline_configured_year == timeline_year %} selected{% endif %}>{{ timeline_year | escape }} 年</option>{% endfor %}
+        </select>
+        <button class="home-timeline__clear-day" type="button" data-timeline-clear-day aria-controls="home-timeline-calendar-events" hidden>清除日期筛选</button>
+      </div>
+      <div class="home-timeline__calendar-grid" data-timeline-calendar-grid></div>
+    </div>
+    {% if timeline_calendar_count == 0 %}<noscript><p class="home-timeline__empty">当前没有记录具体日期的活动。</p></noscript>{% endif %}
+    {% endif %}
+    <ol class="home-timeline__list" role="list"{% if timeline_panel == 'calendar' %} id="home-timeline-calendar-events" aria-label="有具体日期的活动"{% endif %}>
+      {% for timeline_node in timeline_nodes %}
+        {% assign timeline_node_details = timeline_node %}
+        {% if timeline_panel == 'calendar' %}{% assign timeline_node_details = timeline_data.entries | where: 'key', timeline_node.key | first %}{% endif %}
+        {% assign timeline_node_url = timeline_node.url | strip %}
+        {% assign timeline_link_scheme = timeline_node_url | downcase %}
+        {% assign timeline_link_start = timeline_node_url | slice: 0, 1 %}
+        {% assign timeline_link_pair = timeline_node_url | slice: 0, 2 %}
+        {% assign timeline_link_http = timeline_link_scheme | slice: 0, 7 %}
+        {% assign timeline_link_https = timeline_link_scheme | slice: 0, 8 %}
+        {% assign timeline_node_link = '' %}
+        {% assign timeline_node_external = false %}
+        {% if timeline_link_start == '/' and timeline_link_pair != '//' %}
+          {% assign timeline_node_link = timeline_node_url | relative_url %}
+        {% elsif timeline_link_http == 'http://' or timeline_link_https == 'https://' %}
+          {% assign timeline_node_link = timeline_node_url %}{% assign timeline_node_external = true %}
+        {% endif %}
+        {% case timeline_panel %}
+          {% when 'gantt' %}{% assign timeline_row_class = 'home-timeline__interval' %}
+          {% when 'timeline' %}{% assign timeline_row_class = 'home-timeline__milestone' %}
+          {% when 'calendar' %}{% assign timeline_row_class = 'home-timeline__calendar-event' %}
+        {% endcase %}
+      <li class="{{ timeline_row_class }}" data-timeline-row data-timeline-section="{{ timeline_node.section | escape }}" data-timeline-key="{{ timeline_node.key | escape }}"{% if timeline_panel == 'calendar' %} data-timeline-date="{{ timeline_node.date | escape }}"{% endif %}>
+        {% if timeline_panel == 'timeline' %}
+          {% if timeline_node.start.size >= 7 %}<time class="home-timeline__date" datetime="{{ timeline_node.start | escape }}">{{ timeline_node.startLabel | escape }}</time>{% else %}<span class="home-timeline__date">{{ timeline_node.startLabel | escape }}</span>{% endif %}
+        {% elsif timeline_panel == 'calendar' %}
+          <time class="home-timeline__date" datetime="{{ timeline_node.date | escape }}">{{ timeline_node.date | escape }}</time>
+        {% endif %}
+        <div class="home-timeline__label">
+          <h4>{% if timeline_node_link != '' %}<a href="{{ timeline_node_link | escape }}"{% if timeline_node_external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ timeline_node.title | escape }}</a>{% else %}{{ timeline_node.title | escape }}{% endif %}</h4>
+          <span class="home-timeline__tag">{{ timeline_node.sectionLabel | escape }}</span>
+          {% if timeline_panel == 'gantt' %}<span class="home-timeline__date">{{ timeline_node.periodLabel | escape }}</span>{% elsif timeline_node_details.expected %}<span class="home-timeline__tag home-timeline__tag--expected">预计</span>{% endif %}
+          {% assign timeline_summary = timeline_node_details.summary | strip %}
+          {% if timeline_settings.showSummary != false and timeline_summary != '' %}<p class="home-timeline__summary">{{ timeline_summary | escape }}</p>{% endif %}
+        </div>
+        {% if timeline_panel == 'gantt' %}<div class="home-timeline__track" aria-hidden="true"><span class="home-timeline__bar{% if timeline_node.expected %} home-timeline__bar--expected{% endif %}" style="--timeline-left: {{ timeline_node.left | plus: 0 | at_least: 0 | at_most: 100 }}%; --timeline-width: {{ timeline_node.width | plus: 0 | at_least: 0 | at_most: 100 }}%"></span></div>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+    {% endif %}
+  {% endfor %}
+  <p class="home-timeline__empty" data-timeline-empty hidden>没有符合当前筛选的内容。</p>
+</section>
+{% if timeline_switch or timeline_filter or timeline_show_calendar %}<script src="{{ '/assets/js/timeline.js' | relative_url }}" defer></script>{% endif %}
+{%- endif -%}

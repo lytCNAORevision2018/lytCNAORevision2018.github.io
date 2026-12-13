@@ -38,7 +38,8 @@
     "uglify-js": "^3.17.4"
   },
   "scripts": {
-    "test": "node scripts/test-reading.mjs && node scripts/test-content.mjs && node scripts/test-item-links.mjs && node scripts/test-site-manager.mjs",
+    "test": "node scripts/test-reading.mjs && node scripts/test-content.mjs && node scripts/test-item-links.mjs && node scripts/test-timeline.mjs && node scripts/test-site-manager.mjs",
+    "test:timeline": "node scripts/test-timeline.mjs",
     "test:content": "node scripts/test-content.mjs",
     "test:site-manager": "node scripts/test-site-manager.mjs",
     "validate:content": "node scripts/validate-content.mjs",

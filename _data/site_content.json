@@ -4,7 +4,7 @@
     "siteTitle": "一只波兰立陶宛联邦球",
     "description": "欢迎来到本人的个人主页。",
     "siteUrl": "https://lytcnaorevision2018.github.io/",
-    "lastUpdated": "2026-12-05"
+    "lastUpdated": "2026-12-13"
   },
   "profile": {
     "name": "李雨桐",
@@ -205,7 +205,16 @@
       "documentPages": [],
       "featured": true,
       "published": true,
-      "date": "2026年"
+      "date": "2026年",
+      "showInCv": false,
+      "course": "",
+      "readingMode": "auto",
+      "pageSlug": "test",
+      "listDisplay": "full",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true,
+      "archived": false
     },
     {
       "id": "notes-8ff08133-46d0-4a60-a782-ecb99a258df3",
@@ -222,7 +231,11 @@
       "readingMode": "auto",
       "bodyFormat": "markdown",
       "body": "",
-      "showToc": false
+      "showToc": false,
+      "showInCv": false,
+      "pageSlug": "optimal-transport-notes",
+      "listDisplay": "full",
+      "archived": false
     },
     {
       "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
@@ -240,7 +253,10 @@
       "readingMode": "auto",
       "bodyFormat": "markdown",
       "body": "",
-      "showToc": true
+      "showToc": true,
+      "pageSlug": "convexopt",
+      "listDisplay": "full",
+      "archived": false
     },
     {
       "id": "notes-c399e139-587c-4344-a80f-1f28921e8301",
@@ -283,7 +299,10 @@
       "readingMode": "auto",
       "bodyFormat": "markdown",
       "body": "",
-      "showToc": true
+      "showToc": true,
+      "pageSlug": "vsinger",
+      "listDisplay": "full",
+      "archived": false
     },
     {
       "id": "outsideresearch-mwr43lfw",
@@ -325,7 +344,10 @@
       "readingMode": "auto",
       "bodyFormat": "markdown",
       "body": "",
-      "showToc": true
+      "showToc": true,
+      "pageSlug": "taekwondo",
+      "listDisplay": "full",
+      "archived": false
     }
   ],
   "skills": [],
@@ -497,7 +519,11 @@
           "text": ""
         }
       }
+    },
+    "cv": {
+      "visible": false
     }
   },
-  "cvDocuments": []
+  "cvDocuments": [],
+  "cvMaterials": []
 }

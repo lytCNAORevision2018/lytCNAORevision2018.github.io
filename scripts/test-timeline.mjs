@@ -70,6 +70,7 @@ fixture.projects = [
 ];
 
 assert.equal(timelineDefaults.visible, false);
+assert.equal(timelineDefaults.allowViewSwitch, false);
 assert.equal(timelineDefaults.title, "经历与进展");
 assert.equal(timelineDefaults.position, "before");
 assert.deepEqual([timelineDefaults.ganttLimit, timelineDefaults.milestoneLimit], [6, 5]);
@@ -154,8 +155,53 @@ assert.deepEqual(toPublishedContent(published, publicationDate), published, "重
 assert.deepEqual(validateContent(published), []);
 assert.equal(toPublishedContent(contentTestFixture(), publicationDate).website?.timeline, undefined, "旧资料不应自动公开时间轴");
 
+const oldViewSwitch = structuredClone(fixture);
+oldViewSwitch.website.timeline.allowViewSwitch = true;
+assert.deepEqual(validateContent(oldViewSwitch), [], "旧草稿仍可保存原有视图切换字段");
+const oldViewPublished = toPublishedContent(oldViewSwitch, publicationDate).website.timeline;
+assert.equal(oldViewPublished.allowViewSwitch, true);
+assert.deepEqual(oldViewPublished.rendered, original, "兼容字段不改变解析结果");
+
+for (const [view, blankSeries, event] of [
+  ["gantt", "intervals", manualEvent("only-milestone")],
+  ["timeline", "milestones", manualEvent("only-interval", { kind: "interval", start: "2024-06", end: "2025-07" })],
+  ["calendar", "calendarEvents", manualEvent("month-is-not-day", { start: "2026-02" })],
+]) {
+  const sparse = contentTestFixture();
+  sparse.website = { timeline: { visible: true, view, manual: [event] } };
+  const chosen = toPublishedContent(sparse, publicationDate).website.timeline;
+  assert.equal(chosen.view, view, "选中的视图即使没有相应数据也不得被改写");
+  assert.equal(chosen.rendered.entries.length, 1, "其他类型的数据需留给管理器预览");
+  assert.deepEqual(chosen.rendered[blankSeries], [], "模型不为选中的空视图生成替代数据");
+}
+
+const categoryDraft = contentTestFixture();
+categoryDraft.website = { timeline: { manual: [
+  manualEvent("category-public", { section: "custom", category: "  志愿服务 <实践>  " }),
+  manualEvent("category-empty", { section: "custom", category: " " }),
+  manualEvent("category-other-source", { section: "education", category: "类别暂未启用" }),
+  manualEvent("category-legacy", { category: "旧事件补填的类别" }),
+  manualEvent("category-private", { section: "custom", category: "本地草稿私密类别", published: false, start: "" }),
+  manualEvent("category-max-accepted", { section: "custom", category: "类".repeat(60) }),
+] } };
+assert.deepEqual(validateContent(categoryDraft), []);
+const publishedCategories = JSON.parse(JSON.stringify(toPublishedContent(categoryDraft, publicationDate))).website.timeline;
+assert.deepEqual(publishedCategories.manual, categoryDraft.website.timeline.manual.filter(event => event.published));
+const categoryRendered = publishedCategories.rendered;
+assert.equal(get(categoryRendered, "category-public").section, "custom");
+assert.equal(get(categoryRendered, "category-public").sectionLabel, "志愿服务 <实践>");
+assert.equal(categoryRendered.calendarEvents.find(event => event.key === "custom:category-public").sectionLabel, "志愿服务 <实践>");
+assert.deepEqual(categoryRendered.sources.find(source => source.key === "custom"), { key: "custom", label: "手动事件", count: 4 });
+assert.equal(get(categoryRendered, "category-empty").sectionLabel, "手动事件");
+assert.equal(Object.hasOwn(publishedCategories.manual.find(event => event.id === "category-legacy"), "section"), false);
+assert.equal(get(categoryRendered, "category-legacy").section, "custom");
+assert.equal(get(categoryRendered, "category-legacy").sectionLabel, "旧事件补填的类别");
+assert.equal(get(categoryRendered, "category-other-source").sectionLabel, "教育经历");
+assert.doesNotMatch(JSON.stringify(publishedCategories), /本地草稿私密类别|category-private/);
+
 for (const [change, expected] of [
   [{ view: "year" }, /view/],
+  [{ allowViewSwitch: "false" }, /allowViewSwitch/],
   [{ calendarYear: "2026" }, /日历年份/],
   [{ sources: ["education", "education"] }, /重复或未知/],
   [{ sources: ["custom"] }, /重复或未知/],
@@ -168,6 +214,8 @@ for (const [change, expected] of [
   [{ appearance: { lineWidth: 4.2 } }, /粗细/],
   [{ appearance: { dark: { text: "#abcd" } } }, /颜色/],
   [{ appearance: { light: { unknown: "#123456" } } }, /未知/],
+  [{ manual: [manualEvent("category-type", { section: "custom", category: 12 })] }, /自定义类别/],
+  [{ manual: [manualEvent("category-too-long", { section: "custom", category: "类".repeat(61) })] }, /自定义类别/],
   [{ manual: [manualEvent("missing-title", { title: "" })] }, /公开标题/],
   [{ manual: [manualEvent("missing-date", { start: "" })] }, /开始日期/],
   [{ manual: [manualEvent("bad-date", { start: "2026-2" })] }, /开始日期/],

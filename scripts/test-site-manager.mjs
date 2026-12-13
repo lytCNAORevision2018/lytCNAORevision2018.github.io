@@ -1013,7 +1013,11 @@ async function testHomeTimeline(root) {
     const publishCandidate = async ({ revision }) => {
       const response = await manager.request("/api/publish", { method: "POST", body: { revision, commitMessage: "Isolated homepage timeline candidate" } });
       assert.equal(response.status, 503, JSON.stringify(response.payload));
-      assert.match(response.payload.message, /GitHub Actions/, "本地 bare origin 必须触发真正的发布门禁");
+      // POSIX paths fail GitHub URL parsing; Windows drive paths may instead be parsed as a non-GitHub host.
+      assert.ok([
+        "无法从 origin 地址识别 GitHub 仓库，云端发布校验无法启动。",
+        "当前 origin 不是 github.com 仓库，管理器无法通过 GitHub Actions 执行发布门禁。"
+      ].includes(response.payload.message), `本地 bare origin 必须触发真正的发布门禁：${response.payload.message}`);
       const { head } = await assertCandidateState(scenario);
       return JSON.parse((await git(scenario.repository, ["show", `${head}:_data/site_content.json`])).stdout);
     };

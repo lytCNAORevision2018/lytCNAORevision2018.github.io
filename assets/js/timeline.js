@@ -1,4 +1,4 @@
-/* The initial tab and all of its dated entries work without JavaScript. */
+/* Selected records are rendered in HTML; filtering and date navigation are enhancements. */
 (() => {
   "use strict";
   const week = ["一", "二", "三", "四", "五", "六", "日"];
@@ -22,7 +22,6 @@
   for (const root of document.querySelectorAll("[data-home-timeline]")) {
     if (root.dataset.timelineReady === "true") continue;
     const controls = root.querySelector("[data-timeline-controls]");
-    const views = Array.from(root.querySelectorAll("[data-timeline-view]"));
     const sourceInputs = Array.from(root.querySelectorAll("[data-timeline-source-input]"));
     const panels = Array.from(root.querySelectorAll("[data-timeline-panel]")).map((element) => ({
       element,
@@ -38,14 +37,11 @@
     const clearDay = calendar?.element.querySelector("[data-timeline-clear-day]");
     const calendarEnhancement = calendar?.element.querySelector("[data-timeline-calendar-enhancement]");
     const status = root.querySelector("[data-timeline-status]");
-    const empty = root.querySelector("[data-timeline-empty]");
-    let view = root.dataset.timelineInitialView;
     let selectedDay = "";
     let selectedSources = null;
 
     const allows = (row) => !selectedSources || selectedSources.has(row.dataset.timelineSection);
     const inYear = (row) => row.dataset.timelineDate?.slice(0, 4) === yearSelect?.value;
-    const matchesView = (panel) => view === "combined" ? panel.view !== "calendar" : panel.view === view;
 
     function renderCalendar() {
       if (!calendarGrid || !yearSelect) return;
@@ -79,7 +75,7 @@
           if (events) {
             cell.type = "button";
             cell.dataset.timelineCalendarDay = key;
-            cell.setAttribute("aria-label", `${dayLabel(key)}，${events.length} 条活动`);
+            cell.setAttribute("aria-label", `${dayLabel(key)}，${events.length} 条记录`);
             cell.setAttribute("aria-controls", "home-timeline-calendar-events");
             cell.title = events.map((row) => row.querySelector(".home-timeline__label h4")?.textContent?.trim()).filter(Boolean).join("；");
           } else cell.setAttribute("aria-hidden", "true");
@@ -94,44 +90,34 @@
 
     function update({ rebuildCalendar = false } = {}) {
       selectedSources = sourceInputs.length ? new Set(sourceInputs.filter((input) => input.checked).map((input) => input.value)) : null;
-      if (view === "calendar" && rebuildCalendar) renderCalendar();
+      const sourceSubset = selectedSources && selectedSources.size < sourceInputs.length;
+      if (calendar && rebuildCalendar) renderCalendar();
       const visibleKeys = new Set();
-      const shownPanels = [];
       for (const panel of panels) {
         let shown = 0;
-        const active = matchesView(panel);
         for (const row of panel.rows) {
           const matches = allows(row) && (panel !== calendar || !yearSelect || (inYear(row) && (!selectedDay || row.dataset.timelineDate === selectedDay)));
           row.hidden = !matches;
-          if (active && matches) {
+          if (matches) {
             shown++;
             visibleKeys.add(panel === calendar ? `${row.dataset.timelineKey}:${row.dataset.timelineDate}` : row.dataset.timelineKey);
           }
         }
-        // Keep the calendar controls reachable when its filters find no events.
-        panel.element.hidden = !active || (view === "combined" && shown === 0);
-        if (!panel.element.hidden) shownPanels.push(panel.element);
-        panel.element.classList.remove("home-timeline__panel--following");
+        // In the combined display, skip groups without matches after applying a source filter.
+        panel.element.hidden = Boolean(panels.length > 1 && sourceSubset && shown === 0);
       }
-      for (const panel of shownPanels.slice(1)) panel.classList.add("home-timeline__panel--following");
-      for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.timelineView === view));
-      if (calendarGrid && view === "calendar") {
+      if (calendarGrid) {
         for (const button of calendarGrid.querySelectorAll("[data-timeline-calendar-day]")) {
           button.setAttribute("aria-pressed", String(button.dataset.timelineCalendarDay === selectedDay));
         }
       }
       if (clearDay) clearDay.hidden = !selectedDay;
       if (status) {
-        const label = view === "calendar" && yearSelect ? (selectedDay ? dayLabel(selectedDay) : `${yearSelect.value} 年`) : "";
+        const label = yearSelect ? (selectedDay ? dayLabel(selectedDay) : `${yearSelect.value} 年`) : "";
         status.textContent = visibleKeys.size ? `${label ? `${label} · ` : ""}共 ${visibleKeys.size} 条` : `${label ? `${label} · ` : ""}没有符合当前筛选的内容。`;
       }
-      if (empty) empty.hidden = visibleKeys.size !== 0 || Boolean(status && !status.hidden);
     }
 
-    for (const button of views) button.addEventListener("click", () => {
-      view = button.dataset.timelineView;
-      update({ rebuildCalendar: true });
-    });
     for (const input of sourceInputs) input.addEventListener("change", () => update({ rebuildCalendar: true }));
     yearSelect?.addEventListener("change", () => {
       selectedDay = "";
@@ -150,10 +136,8 @@
       update();
       (button || yearSelect).focus();
     });
-    if (controls && (views.length || sourceInputs.length)) {
-      controls.hidden = false;
-      if (status) status.hidden = false;
-    } else if (status && view === "calendar") status.hidden = false;
+    if (controls) controls.hidden = false;
+    if (status) status.hidden = false;
     update({ rebuildCalendar: true });
   }
 })();

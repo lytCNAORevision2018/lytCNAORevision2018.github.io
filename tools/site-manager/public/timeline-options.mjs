@@ -17,7 +17,8 @@ export const timelineDefaults = Object.freeze({
   title: "经历与进展",
   description: "",
   view: "combined",
-  allowViewSwitch: true,
+  // Kept for compatibility with saved drafts; the public page uses its configured view.
+  allowViewSwitch: false,
   allowFilter: true,
   position: "before",
   sources: Object.freeze(sourceKeys.filter((key) => key !== "awards")),
@@ -233,7 +234,7 @@ export function validateTimeline(content) {
       if (config.rendered !== undefined && (!isObject(config.rendered) || config.rendered.version !== 1)) errors.push("首页时间轴的生成结果格式不正确");
       if (config.manual !== undefined && !Array.isArray(config.manual)) errors.push("首页时间轴的手动事件必须是数组");
       const ids = new Set();
-      const keys = new Set(["id", "title", "summary", "start", "end", "ongoing", "expected", "kind", "section", "url", "published", "archived"]);
+      const keys = new Set(["id", "title", "summary", "start", "end", "ongoing", "expected", "kind", "section", "category", "url", "published", "archived"]);
       for (const [index, item] of records(config.manual).entries()) {
         const prefix = `时间轴手动事件第 ${index + 1} 项`;
         if (!isObject(item)) { errors.push(`${prefix}必须是对象`); continue; }
@@ -244,6 +245,7 @@ export function validateTimeline(content) {
         if ((item.published === true && !clean(item.title)) || (item.title !== undefined && (typeof item.title !== "string" || item.title.length > 12000))) errors.push(`${prefix}的公开标题不能为空，且最多 12000 字`);
         if (item.summary !== undefined && (typeof item.summary !== "string" || item.summary.length > 12000)) errors.push(`${prefix}的摘要格式不正确`);
         if (item.section !== undefined && !Object.hasOwn(sectionLabels, item.section)) errors.push(`${prefix}的分类不正确`);
+        if (item.category !== undefined && (typeof item.category !== "string" || item.category.length > 60)) errors.push(`${prefix}的自定义类别必须是最多 60 个字符的文字`);
         if (item.url !== undefined && (typeof item.url !== "string" || (clean(item.url) && !safeTimelineUrl(item.url)))) errors.push(`${prefix}的链接必须是有效的站内地址或 HTTP(S) 网址`);
         else if (controlledLocalAttachment(clean(item.url), content)) errors.push(`${prefix}的链接请填写公开页面地址；站内 PDF 和讲义需先通过原栏目上传，不允许直接引用 /files/ 或附件文件`);
         if (typeof item.published !== "boolean") errors.push(`${prefix}缺少“公开发布”状态`);
@@ -355,6 +357,7 @@ export function resolveTimeline(content, { asOf } = {}) {
     if (dates.reason) { issues.push({ section, id: item.id, title, reason: dates.reason }); return; }
     const { kind, start, end, ongoing, expected } = dates;
     const endLabel = ongoing ? "至今" : (end?.label ?? "");
+    const customLabel = manual && section === "custom" ? clean(item.category) : "";
     const lower = start.lower;
     const upper = end?.upper ?? start.upper;
     if (upper < (rangeStart?.lower ?? -Infinity) || lower > (rangeEnd?.upper ?? Infinity)) return;
@@ -362,7 +365,7 @@ export function resolveTimeline(content, { asOf } = {}) {
       key: `${section}:${item.id}`,
       id: item.id,
       section,
-      sectionLabel: sectionLabels[section],
+      sectionLabel: customLabel || sectionLabels[section],
       title,
       summary: settings.showSummary === false ? "" : clean(item.summary),
       url: hiddenAwardsUrl ? "" : url,

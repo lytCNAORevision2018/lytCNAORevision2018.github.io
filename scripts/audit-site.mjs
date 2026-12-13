@@ -310,8 +310,14 @@ async function auditBuiltSite(siteDirectory) {
     const timelineKeys = [...html.matchAll(/\bdata-timeline-key=["']([^"']+)["']/g)].map(match => match[1]);
     if (timelineKeys.length && !timelineExpected) fail(`${name} 在首页时间轴关闭或无公开条目时仍输出事件。`);
     if (timelineExpected) {
-      const expectedKeys = new Set([...(timelineData.intervals || []), ...(timelineData.milestones || []), ...(timelineData.calendarEvents || [])].map(item => item.key));
-      if (!timelineKeys.length) fail(`${name} 的首页时间轴没有事件内容。`);
+      const view = timeline.view || "combined";
+      const selectedPanels = view === "combined" ? ["gantt", "timeline"] : [view];
+      const panelNodes = { gantt: timelineData.intervals || [], timeline: timelineData.milestones || [], calendar: timelineData.calendarEvents || [] };
+      const expectedKeys = new Set(selectedPanels.flatMap(panel => panelNodes[panel] || []).map(item => item.key));
+      const actualPanels = [...html.matchAll(/\bdata-timeline-panel=["']([^"']+)["']/g)].map(match => match[1]);
+      if (JSON.stringify(actualPanels) !== JSON.stringify(selectedPanels)) fail(`${name} 的首页时间轴输出了非所选样式，或缺少所选样式。`);
+      if (/\bdata-timeline-view=/.test(html)) fail(`${name} 的首页时间轴仍包含应仅留在本地的样式切换按钮。`);
+      for (const key of expectedKeys) if (!timelineKeys.includes(key)) fail(`${name} 的首页时间轴缺少所选样式中的公开事件：${key}`);
       for (const key of timelineKeys) if (!expectedKeys.has(key)) fail(`${name} 存在非当前公开时间轴的事件：${key}`);
       if (!(await exists(resolve(siteDirectory,"assets/js/timeline.js")))) fail("构建产物缺少时间轴交互脚本。");
     }

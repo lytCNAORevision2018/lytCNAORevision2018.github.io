@@ -80,7 +80,6 @@ html[data-theme="dark"] .home-timeline {
   border-bottom: 1px solid var(--timeline-line);
 }
 
-.home-timeline__view-controls,
 .home-timeline__source-controls,
 .home-timeline__calendar-controls {
   display: flex;
@@ -89,7 +88,7 @@ html[data-theme="dark"] .home-timeline {
   flex-wrap: wrap;
 }
 
-.home-timeline :is(.home-timeline__view-controls button, .home-timeline__source-controls label, .home-timeline__calendar-controls select) {
+.home-timeline :is(.home-timeline__source-controls label, .home-timeline__calendar-controls select) {
   box-sizing: border-box;
   min-height: 2.75rem;
   margin: 0;
@@ -101,14 +100,6 @@ html[data-theme="dark"] .home-timeline {
   font-size: var(--timeline-meta-size);
 }
 
-.home-timeline__view-controls button { cursor: pointer; }
-.home-timeline__view-controls button[aria-pressed="true"] {
-  border-color: var(--timeline-link);
-  color: var(--timeline-link);
-  box-shadow: inset 0 0 0 1px var(--timeline-link);
-  font-weight: 650;
-}
-
 .home-timeline__source-controls label {
   display: inline-flex;
   align-items: center;
@@ -117,9 +108,8 @@ html[data-theme="dark"] .home-timeline {
 }
 .home-timeline__source-controls input { flex: none; margin: 0; }
 .home-timeline__calendar-controls label { margin: 0; font-size: var(--timeline-meta-size); }
-.home-timeline__panel + .home-timeline__panel { margin-top: 1.1rem; }
-.home-timeline__panel:not([hidden]) + .home-timeline__panel:not([hidden]),
-.home-timeline__panel--following {
+.home-timeline__panel:not([hidden]) + .home-timeline__panel:not([hidden]) {
+  margin-top: 1.1rem;
   padding-top: 1.05rem;
   border-top: 1px solid var(--timeline-line);
 }

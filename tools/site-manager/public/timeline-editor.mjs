@@ -49,6 +49,7 @@ export function createTimelineEditor({ getContent, getSiteUrl, onDirty, onMessag
     return (settings().manual || []).map(item => `<article class="timeline-item-editor" data-timeline-manual-id="${escapeHtml(item.id)}">
       <div class="timeline-item-heading"><h3>${escapeHtml(item.title || "未命名事件")}</h3><button class="button button--quiet" type="button" data-timeline-remove-manual>删除此事件</button></div>
       <div class="form-grid">${field("title", "事件标题", item.title, { scope: "manual", wide: true })}${select("kind", "图形类型", item.kind || "milestone", { milestone: "里程碑", interval: "持续经历" }, "manual")}${select("section", "所属栏目／类别", item.section || "custom", { custom: "独立手工事件", ...timelineSources }, "manual")}
+      ${field("category", "自定义类别（可留空）", item.category, { scope: "manual", attrs: 'maxlength="60"', help: "所属类别选“独立手工事件”时使用，如阅读、志愿服务、个人计划；留空显示“手动事件”。" })}
       ${field("start", "开始／事件时间", item.start, { scope: "manual", help: "支持年份、年月或完整日期；公开前请填写。" })}${field("end", "结束时间", item.end, { scope: "manual", help: "持续经历需填结束时间，或勾选进行中。" })}
       ${toggle("ongoing", "进行中", item.ongoing, "manual")}${toggle("expected", "预计／计划", item.expected, "manual")}
       <label class="field field--wide"><span>简短摘要（可留空）</span><textarea data-timeline-manual="summary">${escapeHtml(item.summary)}</textarea></label>
@@ -82,15 +83,16 @@ export function createTimelineEditor({ getContent, getSiteUrl, onDirty, onMessag
     const config = settings();
     host.innerHTML = `<div class="section-heading"><div><h1>时间轴与可视化</h1><p>从原栏目自动选取经历和成果，也可以手工添加事件、修正时间。保存草稿并发布后，首页按这里的设置展示。</p></div></div>
       <section class="settings-card"><h2>整体显示</h2>${toggle("visible", "在首页整体显示时间轴", config.visible)}<p class="field-help">这是时间轴独立的总开关。关闭后整块隐藏，来源选择、手工事件、日期修正和外观设置保留；不会改动原栏目与简历。</p>
-      <div class="form-grid">${field("title", "模块标题", config.title)}${select("view", "默认展示方式", config.view, timelineViews)}${select("position", "首页位置", config.position, { before: "个人介绍之后、栏目模块之前", after: "栏目模块之后" })}${select("order", "事件排序", config.order, { desc: "最近的在前", asc: "较早的在前" })}
+      <div class="form-grid">${field("title", "模块标题", config.title)}${select("view", "首页展示样式（仅在本地选择）", config.view, timelineViews)}${select("position", "首页位置", config.position, { before: "个人介绍之后、栏目模块之前", after: "栏目模块之后" })}${select("order", "事件排序", config.order, { desc: "最近的在前", asc: "较早的在前" })}
       <label class="field field--wide"><span>模块说明（可留空）</span><textarea data-timeline-setting="description">${escapeHtml(config.description || "")}</textarea></label>
-      ${toggle("allowViewSwitch", "允许访客切换展示方式", config.allowViewSwitch)}${toggle("allowFilter", "允许访客按来源筛选", config.allowFilter)}${toggle("showSummary", "显示事件摘要", config.showSummary)}
+      ${toggle("allowFilter", "允许访客按来源筛选", config.allowFilter)}${toggle("showSummary", "显示事件摘要", config.showSummary)}
       ${field("ganttLimit", "甘特经历数量", config.ganttLimit, { type: "number", attrs: 'min="1" max="30"' })}${field("milestoneLimit", "里程碑数量", config.milestoneLimit, { type: "number", attrs: 'min="1" max="30"' })}
       ${field("rangeStart", "图表范围开始（可留空）", config.rangeStart, { help: "留空根据事件计算；支持年份、年月或完整日期。" })}${field("rangeEnd", "图表范围结束（可留空）", config.rangeEnd, { help: "图表裁剪范围不会改变条目的原始日期。" })}${field("calendarYear", "活动日历默认年份（可留空）", config.calendarYear, { type: "number", attrs: 'min="1" max="9999"', help: "留空选择最近有精确日期的年份。日历不猜测缺失的月或日。" })}</div></section>
-      <section class="settings-card"><h2>自动同步来源</h2><div class="settings-toggles">${Object.entries(autoSources).map(([key,label]) => `<label class="toggle"><input type="checkbox" data-timeline-source-toggle="${key}"${config.sources.includes(key) ? " checked" : ""}>${escapeHtml(label)}</label>`).join("")}</div>
+      <p class="field-help">图表类型只在本地选择和预览。首页仅显示选定样式，不提供图表类型名称或切换按钮；没有相应记录时不会自动展示其他样式。</p>
+      <section class="settings-card"><h2>自动同步来源</h2><p class="field-help">支持下列全部栏目，可自由组合；其他内容可在“自定义事件与经历”中单独添加。</p><div class="settings-toggles">${Object.entries(autoSources).map(([key,label]) => `<label class="toggle"><input type="checkbox" data-timeline-source-toggle="${key}"${config.sources.includes(key) ? " checked" : ""}>${escapeHtml(label)}</label>`).join("")}</div>
       <div class="form-grid">${select("selection", "默认选取范围", config.selection, { featured: "已公开且选中“在首页展示”的条目", published: "全部公开条目" })}${toggle("includeArchived", "时间轴也纳入已归档条目", config.includeArchived)}</div><p class="field-help">时间轴的来源选择独立于首页普通栏目模块。单条仍可设为选入或排除；未公开内容不参与。荣誉全站总开关关闭时，关联奖项不会进入时间轴。</p></section>
       <section class="settings-card"><h2>逐条选择与时间修正</h2><p class="field-help">这里的修正只用于时间轴，原栏目中填写的日期和简历时间保留。自动解析不了的时间会在预览中提示，不会生成猜测日期。</p><label class="field"><span>筛选待调整的栏目</span><select data-timeline-editor-filter>${choose({ all: "全部栏目", ...autoSources }, sourceFilter)}</select></label><div data-timeline-source-rows>${sourceRows()}</div></section>
-      <section class="settings-card"><div class="timeline-item-heading"><h2>手工事件与经历</h2><button class="button button--primary" type="button" data-timeline-add-manual>新增手工事件</button></div><div data-timeline-manual-rows>${manualRows()}</div></section>
+      <section class="settings-card"><div class="timeline-item-heading"><h2>自定义事件与经历</h2><button class="button button--primary" type="button" data-timeline-add-manual>新增自定义事件</button></div><p class="field-help">无需先在其他栏目建条目。可填写自己的标题、类别、时间、摘要和详情链接，选择单个事件或持续经历，再逐条决定是否公开。自定义类别共用“手动事件”的筛选组和颜色。</p><div data-timeline-manual-rows>${manualRows()}</div></section>
       <section class="settings-card">${appearancePanel()}</section>
       <section class="settings-card"><div class="timeline-item-heading"><h2>展示预览</h2><button class="button button--secondary" type="button" data-timeline-preview-theme>${previewTheme === "light" ? "预览深色" : "预览浅色"}</button></div><div data-timeline-preview aria-live="polite"></div></section>`;
     updatePreview();
@@ -107,18 +109,10 @@ export function createTimelineEditor({ getContent, getSiteUrl, onDirty, onMessag
     const appearance = { ...timelineAppearanceDefaults, ...config.appearance };
     const color = key => isDisplayColor(palette[key]) ? palette[key] : "#52676a";
     const css = [`--tmp-font:${fontStacks[appearance.fontFamily] || "inherit"}`, ...Object.entries(timelineAppearanceFields).map(([key, {min, max}]) => `--tmp-${key}:${Number.isFinite(appearance[key]) ? Math.min(max, Math.max(min, appearance[key])) : timelineAppearanceDefaults[key]}px`), ...["text","heading","muted","link","background","line"].map(key=>`--tmp-${key}:${color(key)}`)].join(";");
-    const hasIntervals = resolved.intervals.length > 0;
-    const hasMilestones = resolved.milestones.length > 0;
-    const hasCalendar = resolved.calendarEvents.length > 0 || Boolean(config.calendarYear);
-    const availableViews = Object.fromEntries(Object.entries(timelineViews).filter(([key]) => key === "combined" ? hasIntervals && hasMilestones : key === "gantt" ? hasIntervals : key === "timeline" ? hasMilestones : hasCalendar));
-    let initialView = config.view;
-    if (!Object.hasOwn(availableViews, initialView)) initialView = "combined";
-    if (initialView === "combined" && !hasIntervals) initialView = hasMilestones ? "timeline" : "calendar";
-    else if (initialView === "combined" && !hasMilestones) initialView = "gantt";
-    const canSwitch = config.allowViewSwitch && [hasIntervals, hasMilestones, hasCalendar].filter(Boolean).length > 1;
-    if (!canSwitch || !Object.hasOwn(availableViews, previewView)) previewView = undefined;
+    const initialView = Object.hasOwn(timelineViews, config.view) ? config.view : timelineDefaults.view;
+    if (!Object.hasOwn(timelineViews, previewView)) previewView = undefined;
     const selectedView = previewView || initialView;
-    const filterNodes = canSwitch ? [...resolved.intervals, ...resolved.milestones, ...resolved.calendarEvents] : initialView === "calendar" ? resolved.calendarEvents : initialView === "gantt" ? resolved.intervals : initialView === "timeline" ? resolved.milestones : [...resolved.intervals, ...resolved.milestones];
+    const filterNodes = selectedView === "calendar" ? resolved.calendarEvents : selectedView === "gantt" ? resolved.intervals : selectedView === "timeline" ? resolved.milestones : [...resolved.intervals, ...resolved.milestones];
     const filterSources = (resolved.sources || []).filter(source => filterNodes.some(node => node.section === source.key));
     const canFilter = config.allowFilter && filterSources.length > 1;
     if (!canFilter || !filterSources.some(source => source.key === previewSource)) previewSource = "all";
@@ -136,15 +130,16 @@ export function createTimelineEditor({ getContent, getSiteUrl, onDirty, onMessag
     const years = resolved.calendarYears || [];
     const calendarYear = config.calendarYear || years.at(-1);
     const calendarEvents = selected(resolved.calendarEvents).filter(node => !calendarYear || node.date.startsWith(String(calendarYear).padStart(4, "0")));
-    const intervalHtml = intervals.length ? intervals.map(node => `<div class="timeline-preview-interval" style="--tmp-kind:${color(node.section)}"><div><strong>${itemTitle(node)}</strong><small>${escapeHtml(node.periodLabel)}</small>${config.showSummary && node.summary ? `<p>${escapeHtml(node.summary)}</p>` : ""}</div><div class="timeline-preview-track"><span style="left:${Number(node.left) || 0}%;width:${Math.max(0.8,Number(node.width) || 0)}%"></span></div></div>`).join("") : '<p class="timeline-preview-empty">当前没有符合条件的持续经历。</p>';
+    const intervalHtml = intervals.length ? intervals.map(node => `<div class="timeline-preview-interval" style="--tmp-kind:${color(node.section)}"><div><strong>${itemTitle(node)}</strong><small>${escapeHtml(node.sectionLabel)} · ${escapeHtml(node.periodLabel)}</small>${config.showSummary && node.summary ? `<p>${escapeHtml(node.summary)}</p>` : ""}</div><div class="timeline-preview-track"><span style="left:${Number(node.left) || 0}%;width:${Math.max(0.8,Number(node.width) || 0)}%"></span></div></div>`).join("") : '<p class="timeline-preview-empty">当前没有符合条件的持续经历。</p>';
     const milestoneHtml = milestones.length ? `<ol class="timeline-preview-events">${milestones.map(node => `<li style="--tmp-kind:${color(node.section)}"><time>${escapeHtml(node.startLabel)}${node.expected ? "（预计）" : ""}</time><div><small>${escapeHtml(node.sectionLabel)}</small><strong>${itemTitle(node)}</strong>${config.showSummary && node.summary ? `<p>${escapeHtml(node.summary)}</p>` : ""}</div></li>`).join("")}</ol>` : '<p class="timeline-preview-empty">当前没有符合条件的里程碑。</p>';
     const lowContrast = ["text","heading","muted","link"].filter(key => isDisplayColor(palette[key]) && isDisplayColor(palette.background) && displayContrast(palette[key],palette.background) < 4.5).map(key=>timelineColorFields[key]);
     target.innerHTML = `<p class="field-help">${config.visible ? "首页时间轴已启用" : "首页时间轴已整体关闭；下方仍可预览已保留的设置"} · ${resolved.entries?.length || 0} 条符合条件。</p>${lowContrast.length ? `<p class="timeline-editor-warning">当前预览的${escapeHtml(lowContrast.join("、"))}与背景对比度偏低，可调整颜色以便阅读。</p>` : ""}
       <div class="timeline-manager-preview" style="${escapeHtml(css)}"><h3>${escapeHtml(config.title || timelineDefaults.title)}</h3>${config.description ? `<p>${escapeHtml(config.description)}</p>` : ""}
-      <div class="timeline-preview-actions">${canSwitch ? Object.entries(availableViews).map(([key,label]) => `<button class="button button--quiet" type="button" data-timeline-preview-view="${key}" aria-pressed="${selectedView === key}">${escapeHtml(label)}</button>`).join("") : ""}${canFilter ? `<label>来源 <select data-timeline-preview-source>${choose({all:"全部来源",...Object.fromEntries(filterSources.map(source=>[source.key,source.label]))},previewSource)}</select></label>` : ""}</div>
+      <p class="field-help">首页已选：${escapeHtml(timelineViews[initialView])}。下列按钮仅试看样式；要更改首页，请调整上方“首页展示样式”。</p>
+      <div class="timeline-preview-actions">${Object.entries(timelineViews).map(([key,label]) => `<button class="button button--quiet" type="button" data-timeline-preview-view="${key}" aria-pressed="${selectedView === key}">${escapeHtml(label)}</button>`).join("")}${canFilter ? `<label>来源 <select data-timeline-preview-source>${choose({all:"全部来源",...Object.fromEntries(filterSources.map(source=>[source.key,source.label]))},previewSource)}</select></label>` : ""}</div>
       ${selectedView === "gantt" || selectedView === "combined" ? `<h4>经历一览</h4><div class="timeline-preview-range">${escapeHtml(resolved.range?.startLabel || "")} — ${escapeHtml(resolved.range?.endLabel || "")}</div>${intervalHtml}` : ""}
       ${selectedView === "timeline" || selectedView === "combined" ? `<h4>精选里程碑</h4>${milestoneHtml}` : ""}
-      ${selectedView === "calendar" ? `<h4>活动日历 · ${calendarYear || "尚无精确日期"}</h4><p>只统计精确到日的事件；完整页面提供按年查看的日历方格。</p>${calendarEvents.length ? `<ul>${calendarEvents.map(node=>{ const detail = resolved.entries.find(entry=>entry.key===node.key); return `<li>${escapeHtml(node.date)}${detail?.expected ? "（预计）" : ""} · ${itemTitle(node)}${config.showSummary && detail?.summary ? `<p>${escapeHtml(detail.summary)}</p>` : ""}</li>`; }).join("")}</ul>` : '<p class="timeline-preview-empty">这个年份暂无精确到日的事件。</p>'}` : ""}</div>
+      ${selectedView === "calendar" ? `<h4>活动日历 · ${calendarYear || "尚无精确日期"}</h4><p>只统计精确到日的事件；完整页面提供按年查看的日历方格。</p>${calendarEvents.length ? `<ul>${calendarEvents.map(node=>{ const detail = resolved.entries.find(entry=>entry.key===node.key); return `<li>${escapeHtml(node.date)}${detail?.expected ? "（预计）" : ""} · ${itemTitle(node)}<small>${escapeHtml(node.sectionLabel)}</small>${config.showSummary && detail?.summary ? `<p>${escapeHtml(detail.summary)}</p>` : ""}</li>`; }).join("")}</ul>` : '<p class="timeline-preview-empty">这个年份暂无精确到日的事件。</p>'}` : ""}</div>
       <p class="field-help">预览使用本地设置；标题链接在公开网站打开，新增页面与修改需发布后才会生效。</p>${(resolved.issues || []).length ? `<details class="timeline-editor-issues" open><summary>待补充或未纳入的记录（${resolved.issues.length}）</summary><ul>${resolved.issues.map(issue=>`<li>${escapeHtml(issue.title || issue.id)}：${escapeHtml(issue.reason)}</li>`).join("")}</ul></details>` : ""}`;
   }
 

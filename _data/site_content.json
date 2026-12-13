@@ -531,6 +531,204 @@
       "dark": {
         "link": "#66CCFF"
       }
+    },
+    "timeline": {
+      "visible": false,
+      "allowFilter": false,
+      "showSummary": false,
+      "sources": [
+        "education",
+        "projects",
+        "experiences",
+        "awards",
+        "talks",
+        "notes",
+        "outsideResearch"
+      ],
+      "manual": [],
+      "rendered": {
+        "version": 1,
+        "asOf": "2026-12-13",
+        "entries": [
+          {
+            "key": "education:suda-master-2026",
+            "id": "suda-master-2026",
+            "section": "education",
+            "sectionLabel": "教育经历",
+            "title": "全日制统招非定向学术学位硕士研究生",
+            "summary": "",
+            "url": "",
+            "kind": "interval",
+            "start": "2026-09",
+            "end": "2029-06",
+            "startLabel": "2026年9月",
+            "endLabel": "2029年6月",
+            "periodLabel": "2026年9月 — 2029年6月（预计）",
+            "ongoing": false,
+            "expected": true,
+            "left": 58.5571,
+            "width": 41.4429
+          },
+          {
+            "key": "notes:notes-mwqgbh2t",
+            "id": "notes-mwqgbh2t",
+            "section": "notes",
+            "sectionLabel": "笔记与习题",
+            "title": "测试",
+            "summary": "",
+            "url": "/notes/",
+            "kind": "milestone",
+            "start": "2026",
+            "end": "",
+            "startLabel": "2026年",
+            "endLabel": "",
+            "periodLabel": "2026年",
+            "ongoing": false,
+            "expected": false,
+            "left": 48.8176,
+            "width": 14.6293
+          },
+          {
+            "key": "education:suda-bachelor-2022",
+            "id": "suda-bachelor-2022",
+            "section": "education",
+            "sectionLabel": "教育经历",
+            "title": "全日制统招非定向本科",
+            "summary": "",
+            "url": "",
+            "kind": "interval",
+            "start": "2022-09",
+            "end": "2026-06",
+            "startLabel": "2022年9月",
+            "endLabel": "2026年6月",
+            "periodLabel": "2022年9月 — 2026年6月",
+            "ongoing": false,
+            "expected": false,
+            "left": 0,
+            "width": 56.0721
+          }
+        ],
+        "intervals": [
+          {
+            "key": "education:suda-master-2026",
+            "id": "suda-master-2026",
+            "section": "education",
+            "sectionLabel": "教育经历",
+            "title": "全日制统招非定向学术学位硕士研究生",
+            "summary": "",
+            "url": "",
+            "kind": "interval",
+            "start": "2026-09",
+            "end": "2029-06",
+            "startLabel": "2026年9月",
+            "endLabel": "2029年6月",
+            "periodLabel": "2026年9月 — 2029年6月（预计）",
+            "ongoing": false,
+            "expected": true,
+            "left": 58.5571,
+            "width": 41.4429
+          },
+          {
+            "key": "education:suda-bachelor-2022",
+            "id": "suda-bachelor-2022",
+            "section": "education",
+            "sectionLabel": "教育经历",
+            "title": "全日制统招非定向本科",
+            "summary": "",
+            "url": "",
+            "kind": "interval",
+            "start": "2022-09",
+            "end": "2026-06",
+            "startLabel": "2022年9月",
+            "endLabel": "2026年6月",
+            "periodLabel": "2022年9月 — 2026年6月",
+            "ongoing": false,
+            "expected": false,
+            "left": 0,
+            "width": 56.0721
+          }
+        ],
+        "milestones": [
+          {
+            "key": "notes:notes-mwqgbh2t",
+            "id": "notes-mwqgbh2t",
+            "section": "notes",
+            "sectionLabel": "笔记与习题",
+            "title": "测试",
+            "summary": "",
+            "url": "/notes/",
+            "kind": "milestone",
+            "start": "2026",
+            "end": "",
+            "startLabel": "2026年",
+            "endLabel": "",
+            "periodLabel": "2026年",
+            "ongoing": false,
+            "expected": false,
+            "left": 48.8176,
+            "width": 14.6293
+          }
+        ],
+        "sources": [
+          {
+            "key": "education",
+            "label": "教育经历",
+            "count": 2
+          },
+          {
+            "key": "notes",
+            "label": "笔记与习题",
+            "count": 1
+          }
+        ],
+        "range": {
+          "start": "2022-09-01",
+          "end": "2029-06-30",
+          "startLabel": "2022年",
+          "endLabel": "2029年",
+          "ticks": [
+            {
+              "label": "2022年",
+              "position": 0
+            },
+            {
+              "label": "2024年",
+              "position": 25.02
+            },
+            {
+              "label": "2026年",
+              "position": 50
+            },
+            {
+              "label": "2027年",
+              "position": 75.02
+            },
+            {
+              "label": "2029年",
+              "position": 100
+            }
+          ]
+        },
+        "issues": [
+          {
+            "section": "notes",
+            "id": "notes-8ff08133-46d0-4a60-a782-ecb99a258df3",
+            "title": "关于Optimal Transport",
+            "reason": "缺少可识别的日期；可手动填写标准日期。"
+          },
+          {
+            "section": "notes",
+            "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
+            "title": "关于凸优化的几点提纲",
+            "reason": "缺少可识别的日期；可手动填写标准日期。"
+          }
+        ],
+        "calendarEvents": [],
+        "calendarYears": []
+      }
+    },
+    "awards": {
+      "visible": false
     }
   },
   "cvDocuments": [],

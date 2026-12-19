@@ -4,7 +4,7 @@
     "siteTitle": "一只波兰立陶宛联邦球",
     "description": "欢迎来到本人的个人主页。",
     "siteUrl": "https://lytcnaorevision2018.github.io/",
-    "lastUpdated": "2026-12-13"
+    "lastUpdated": "2026-12-19"
   },
   "profile": {
     "name": "李雨桐",
@@ -228,8 +228,8 @@
       "featured": true,
       "published": true,
       "date": "",
-      "course": "",
-      "readingMode": "auto",
+      "course": "Optimal Transport",
+      "readingMode": "page",
       "bodyFormat": "markdown",
       "body": "",
       "showToc": false,
@@ -243,15 +243,17 @@
       "title": "关于凸优化的几点提纲",
       "summary": "关于Convex Optimization的几点提纲",
       "highlights": [],
-      "tags": [],
+      "tags": [
+        "凸优化"
+      ],
       "links": [],
       "documentPages": [],
       "featured": true,
       "published": true,
       "date": "",
       "showInCv": false,
-      "course": "",
-      "readingMode": "auto",
+      "course": "Convex Optimization",
+      "readingMode": "page",
       "bodyFormat": "markdown",
       "body": "",
       "showToc": true,
@@ -273,11 +275,37 @@
       "published": true,
       "date": "",
       "showInCv": false,
-      "course": "勘误",
-      "readingMode": "auto",
+      "course": "Errata",
+      "readingMode": "page",
       "bodyFormat": "markdown",
       "body": "",
-      "showToc": true
+      "showToc": true,
+      "pageSlug": "errata",
+      "listDisplay": "full",
+      "archived": false
+    },
+    {
+      "id": "notes-6a889310-d4af-4624-9b66-f0f8840f4dfa",
+      "listDisplay": "summary",
+      "title": "关于反问题的几点提纲",
+      "summary": "关于inverse problem的几点提纲",
+      "highlights": [],
+      "tags": [
+        "反问题"
+      ],
+      "links": [],
+      "documentPages": [],
+      "featured": true,
+      "published": true,
+      "date": "",
+      "showInCv": false,
+      "course": "",
+      "readingMode": "page",
+      "pageSlug": "inverse-problem",
+      "bodyFormat": "markdown",
+      "body": "",
+      "showToc": true,
+      "archived": false
     }
   ],
   "outsideResearch": [
@@ -548,7 +576,7 @@
       "manual": [],
       "rendered": {
         "version": 1,
-        "asOf": "2026-12-13",
+        "asOf": "2026-12-19",
         "entries": [
           {
             "key": "education:suda-master-2026",
@@ -720,6 +748,12 @@
             "section": "notes",
             "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
             "title": "关于凸优化的几点提纲",
+            "reason": "缺少可识别的日期；可手动填写标准日期。"
+          },
+          {
+            "section": "notes",
+            "id": "notes-6a889310-d4af-4624-9b66-f0f8840f4dfa",
+            "title": "关于反问题的几点提纲",
             "reason": "缺少可识别的日期；可手动填写标准日期。"
           }
         ],

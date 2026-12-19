@@ -1,0 +1,13 @@
+---
+layout: single
+author_profile: true
+reading: true
+title: "一些勘误"
+description: "某些书籍的勘误。待补充。"
+permalink: /reading/notes/errata/
+tags: ["勘误"]
+categories: ["Errata"]
+---
+<div class="reading-page reading-page--course"><a class="reading-back" href="/notes/">← 笔记与习题</a><p class="reading-meta">Errata</p><p class="reading-lead">某些书籍的勘误。待补充。</p><div class="reading-body"></div></div>
+{% assign reading_item = site.data.site_content.notes | where: "id", "notes-c399e139-587c-4344-a80f-1f28921e8301" | first %}
+{% include content/document.html item=reading_item %}

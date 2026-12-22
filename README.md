@@ -1,4 +1,4 @@
-# 李雨桐的个人主页
+# 一只波兰立陶宛联邦球的个人主页
 
 线上地址：<https://lytcnaorevision2018.github.io/>
 

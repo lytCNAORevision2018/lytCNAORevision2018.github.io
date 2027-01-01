@@ -325,12 +325,15 @@
       "course": "中文虚拟歌手",
       "readingMode": "auto",
       "bodyFormat": "markdown",
-      "body": "\n## 参加的中文虚拟歌手线下活动\n\n1.2024年12月21日，上海中文Vocaloid Only 2.0，上海市宝山区。\n\n2.2026年11月1日，上海中文Vocaloid Only 3.0，上海市宝山区。",
+      "body": "## 参加的中文虚拟歌手线下活动\n\n1.2024年12月21日，上海中文Vocaloid Only 2.0，上海市宝山区。\n\n2.2026年11月1日，上海中文Vocaloid Only 3.0，上海市宝山区。\n\n\n![迫真南北组（bushi](/images/body-images/entry-2fc502698599d45f942cf23a0f23b3f9/image-2b0bc0c7fb7ef78afce1002edda5e0aa04d840d89a0336ff65cbe9311cdb8e8d.jpg)\n\n",
       "showToc": true,
       "pageSlug": "vsinger",
       "listDisplay": "summary",
       "archived": false,
-      "series": ""
+      "series": "",
+      "bodyImages": [
+        "/images/body-images/entry-2fc502698599d45f942cf23a0f23b3f9/image-2b0bc0c7fb7ef78afce1002edda5e0aa04d840d89a0336ff65cbe9311cdb8e8d.jpg"
+      ]
     },
     {
       "id": "outsideresearch-mwr43lfw",

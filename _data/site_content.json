@@ -228,7 +228,7 @@
       "tags": [],
       "links": [],
       "documentPages": [],
-      "featured": true,
+      "featured": false,
       "published": true,
       "date": "",
       "course": "Optimal Transport",
@@ -239,7 +239,8 @@
       "showInCv": false,
       "pageSlug": "optimal-transport-notes",
       "listDisplay": "full",
-      "archived": false
+      "archived": false,
+      "series": ""
     },
     {
       "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
@@ -251,7 +252,7 @@
       ],
       "links": [],
       "documentPages": [],
-      "featured": true,
+      "featured": false,
       "published": true,
       "date": "",
       "showInCv": false,
@@ -299,7 +300,7 @@
       ],
       "links": [],
       "documentPages": [],
-      "featured": true,
+      "featured": false,
       "published": true,
       "date": "",
       "showInCv": false,
@@ -319,9 +320,7 @@
       "title": "关于中文虚拟歌手",
       "summary": "",
       "highlights": [],
-      "tags": [
-        "中文虚拟歌手"
-      ],
+      "tags": [],
       "links": [],
       "documentPages": [],
       "featured": false,
@@ -345,9 +344,7 @@
       "title": "关于体育运动",
       "summary": "",
       "highlights": [],
-      "tags": [
-        "体育运动"
-      ],
+      "tags": [],
       "links": [],
       "documentPages": [],
       "featured": false,
@@ -678,26 +675,7 @@
             }
           ]
         },
-        "issues": [
-          {
-            "section": "notes",
-            "id": "notes-8ff08133-46d0-4a60-a782-ecb99a258df3",
-            "title": "关于Optimal Transport",
-            "reason": "缺少可识别的日期；可手动填写标准日期。"
-          },
-          {
-            "section": "notes",
-            "id": "notes-3a0f413c-5f54-41a8-8e5f-cb95c8bdf1dd",
-            "title": "关于凸优化的几点提纲",
-            "reason": "缺少可识别的日期；可手动填写标准日期。"
-          },
-          {
-            "section": "notes",
-            "id": "notes-6a889310-d4af-4624-9b66-f0f8840f4dfa",
-            "title": "关于反问题的几点提纲",
-            "reason": "缺少可识别的日期；可手动填写标准日期。"
-          }
-        ],
+        "issues": [],
         "calendarEvents": [],
         "calendarYears": []
       }

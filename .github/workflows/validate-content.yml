@@ -30,6 +30,9 @@ jobs:
       - name: Test reading paths
         run: node scripts/test-reading.mjs
 
+      - name: Test blog body image rules
+        run: node scripts/test-body-images.mjs
+
       - name: Test content rules
         run: node scripts/test-content.mjs
 

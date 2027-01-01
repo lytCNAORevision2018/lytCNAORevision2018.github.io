@@ -305,6 +305,7 @@ const writeAuditContent = () => writeFile(join(auditRepo, "_data/site_content.js
 try {
   await Promise.all([
     "scripts/audit-site.mjs", "tools/site-manager/lib/content.mjs", "tools/site-manager/lib/articles.mjs",
+    "tools/site-manager/lib/body-images.mjs", "tools/site-manager/public/body-images.mjs", "tools/site-manager/public/blog-options.mjs",
     "tools/site-manager/public/content-options.mjs", "tools/site-manager/public/display-options.mjs", "tools/site-manager/public/timeline-options.mjs",
     "tools/site-manager/public/app.css", "tools/site-manager/vendor/reader.cjs", "_config.yml", "_sass/_themes.scss", "_sass/layout/_base.scss", "_data/website_text.json",
   ].map(async relativePath => {

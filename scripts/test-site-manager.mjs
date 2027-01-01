@@ -118,7 +118,7 @@ async function copyWorkingTree(target, { synthetic = false } = {}) {
       const path = relative(sourceRepository, source).split(sep).join("/");
       if (!path) return true;
       if (synthetic && (path === "_data/site_content.json" || path === "reading" ||
-          path === "images/talk-documents" || /^images\/(?:profile-user|website-profile)\./.test(path))) return false;
+          path === "images/talk-documents" || path === "images/body-images" || /^images\/(?:profile-user|website-profile)\./.test(path))) return false;
       return !path.split("/").some((part) => excludedCopyDirectories.has(part));
     }
   });
@@ -1109,10 +1109,124 @@ async function testHomeTimeline(root) {
   } finally { await manager.stop(); }
 }
 
+async function testBlogBodyImages(root) {
+  const scenarioRoot = join(root, "blog-body-images");
+  await mkdir(scenarioRoot, { recursive: true });
+  const scenario = await createScenario(scenarioRoot, { initialContent: contentTestFixture() });
+  const manager = await startManager(scenario, scenarioRoot);
+  const contentPath = join(scenario.repository, "_data", "site_content.json");
+  const item = (id, fields = {}) => ({
+    id, title: id, published: true, featured: false, highlights: [], tags: [], links: [], ...fields
+  });
+  const readWorking = async () => {
+    const result = await manager.request("/api/content");
+    assert.equal(result.status, 200, JSON.stringify(result.payload));
+    return result.payload;
+  };
+  const save = async (content) => {
+    const working = await readWorking();
+    return manager.request("/api/content", {
+      method: "PUT", body: { content, baseRevision: working.revision, baseCommit: working.baseCommit }
+    });
+  };
+  const publish = (revision) => manager.request("/api/publish", { method: "POST", body: { revision } });
+  const candidate = async (revision) => {
+    const response = await publish(revision);
+    assert.equal(response.status, 503, JSON.stringify(response.payload));
+    assert.match(response.payload.message, /origin|GitHub/i);
+    return assertCandidateState(scenario);
+  };
+  const upload = (sectionKey, itemId, baseRevision, fields = {}) => manager.request("/api/body-image", {
+    method: "POST", body: { sectionKey, itemId, baseRevision, mimeType: "image/png", data: onePixelPng.toString("base64"), ...fields }
+  });
+  const draftImage = (url) => join(scenario.repository, ".site-manager", "body-images", ...url.split("/").slice(3));
+  const previewPath = (url) => `${manager.baseUrl}${url.replace("/images/", "/preview/")}`;
+  const readingFile = join(scenario.repository, "reading", "notes", "series-first", "index.html");
+  const series = "隔离连载测试";
+  try {
+    const initial = await readWorking();
+    const { revision } = initial;
+    const publicUpload = await upload("notes", "series-first", revision);
+    const privateUpload = await upload("talks", "series-private", revision);
+    const unusedUpload = await upload("outsideResearch", "series-last", revision);
+    for (const result of [publicUpload, privateUpload, unusedUpload]) {
+      assert.equal(result.status, 200, JSON.stringify(result.payload));
+      assert.equal(await exists(publicPagePath(scenario.repository, result.payload.url)), false);
+      assert.deepEqual(await readFile(draftImage(result.payload.url)), onePixelPng);
+    }
+    const publicUrl = publicUpload.payload.url;
+    const privateUrl = privateUpload.payload.url;
+    const unusedUrl = unusedUpload.payload.url;
+    assert.equal(new Set([publicUrl, privateUrl, unusedUrl]).size, 3, "同一图像由各条目分别管理");
+    assert.equal((await upload("projects", "project-photo", revision)).status, 422);
+    assert.equal((await upload("notes", "series-first", "stale")).status, 409);
+    assert.equal((await upload("notes", "series-first", revision, { data: Buffer.from("wrong format").toString("base64") })).status, 422);
+    assert.equal((await fetch(previewPath(privateUrl))).status, 401);
+    const preview = await fetch(`${previewPath(privateUrl)}?token=${manager.token}`);
+    assert.equal(preview.status, 200);
+    assert.match(preview.headers.get("content-type"), /^image\/png\b/);
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), onePixelPng);
+
+    const content = structuredClone(initial.content);
+    content.notes.push(item("series-first", {
+      series, seriesOrder: 1, body: `## 图示\n\n![演示图](${publicUrl})`, bodyFormat: "markdown", bodyImages: [publicUrl]
+    }));
+    content.talks.push(
+      item("series-middle", { series, seriesOrder: 2, archived: true, body: "## 归档篇仍可阅读" }),
+      item("series-private", { series, seriesOrder: 3, published: false, body: `![本机图](${privateUrl})`, bodyImages: [privateUrl] })
+    );
+    content.outsideResearch.push(item("series-last", {
+      series, seriesOrder: 4, body: `## 图像语法示例\n\n\`![示例](${unusedUrl})\``, bodyImages: [unusedUrl]
+    }));
+    const saved = await save(content);
+    assert.equal(saved.status, 200, JSON.stringify(saved.payload));
+    const forged = structuredClone(content);
+    forged.outsideResearch[0].bodyImages.push(publicUrl);
+    assert.equal((await save(forged)).status, 422, "另一条目的上传记录不可转给本条目");
+    const firstCandidate = await candidate(saved.payload.revision);
+    const publicContent = JSON.parse(await readFile(contentPath, "utf8"));
+    const firstPage = await readFile(readingFile, "utf8");
+    assert.ok(firstPage.includes(`src="${publicUrl}"`));
+    assert.match(firstPage, /系列目录 · 隔离连载测试/);
+    assert.match(firstPage, /下一篇[\s\S]*?\/reading\/talks\/series-middle\//);
+    assert.ok(firstPage.includes("/reading/outsideresearch/series-last/"));
+    assert.doesNotMatch(firstPage, /series-private/);
+    assert.deepEqual(publicContent.notes[0].bodyImages, [publicUrl]);
+    assert.equal(publicContent.outsideResearch[0].bodyImages, undefined, "仅在 Markdown 示例中出现的地址不公开图片");
+    const firstTree = (await git(scenario.repository, ["ls-tree", "-r", "--name-only", firstCandidate.head, "images/body-images"])).stdout;
+    assert.deepEqual(firstTree.split(/\r?\n/), [publicUrl.slice(1)]);
+    assert.ok(await exists(draftImage(privateUrl)));
+    assert.ok(await exists(draftImage(unusedUrl)));
+
+    content.notes[0].published = false;
+    const withdrawn = await save(content);
+    assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.payload));
+    const rogue = join(scenario.repository, "images", "unmanaged-blog-test.pdf");
+    await writeFile(rogue, minimalPdf());
+    try {
+      const blocked = await publish(withdrawn.payload.revision);
+      assert.match(blocked.payload.message, /未选择公开的 PDF/);
+      assert.equal((await git(scenario.repository, ["rev-parse", "HEAD"])).stdout, firstCandidate.head);
+      assert.equal(await readFile(readingFile, "utf8"), firstPage);
+      assert.deepEqual(await readFile(publicPagePath(scenario.repository, publicUrl)), onePixelPng);
+    } finally { await rm(rogue); }
+    const after = await candidate(withdrawn.payload.revision);
+    assert.equal((await git(scenario.repository, ["ls-tree", "-r", "--name-only", after.head, "images/body-images"])).stdout, "");
+    assert.equal(await exists(readingFile), false);
+    assert.equal(await exists(publicPagePath(scenario.repository, publicUrl)), false);
+    assert.deepEqual(await readFile(draftImage(publicUrl)), onePixelPng);
+    const nextReading = await readFile(join(scenario.repository, "reading", "talks", "series-middle", "index.html"), "utf8");
+    assert.doesNotMatch(nextReading, /series-first|series-private/);
+    assert.match(nextReading, /\/reading\/outsideresearch\/series-last\//);
+  } finally { await manager.stop(); }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), "site-manager-integration-"));
 try {
   await testPendingCandidateAfterCodeUpdate(temporaryRoot);
   console.log("代码更新后的待发布候选恢复及远端内容冲突保护测试通过。");
+  await testBlogBodyImages(temporaryRoot);
+  console.log("博客 Markdown 正文图片、公开过滤、系列导航与事务恢复测试通过。");
   await testReadingAndPracticeDocuments(temporaryRoot);
   console.log("课程 / 博客独立页、实践 PDF、外部 PDF、LaTeX 预览、公开过滤与回滚测试通过。");
   await testLegacyItemIds(temporaryRoot);

@@ -8,4 +8,4 @@ redirect_from:
 ---
 {% assign data = site.data.site_content %}
 {% include content/page-intro.html key="talks" %}
-{% include content/section.html id="talks" title="全部分享" items=data.talks show_documents=true %}
+{% include content/blog-feed.html id="talks" items=data.talks empty_message="暂无公开分享或讲座。" %}

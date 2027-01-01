@@ -437,4 +437,30 @@ for (const url of [
   assert.deepEqual(validateContent(content),[]);
 }
 
-console.log("内容模型、独立设置与 PDF / 图片展示选择测试通过。");
+{
+  const content = copy();
+  const entry = { id:"series-entry", title:"连载测试", published:true, featured:false, highlights:[], tags:[], links:[], series:"一个持续更新的系列", seriesOrder:2, body:"## 第二篇\n\n正文", bodyFormat:"markdown" };
+  for (const key of ["notes", "talks", "outsideResearch"]) {
+    content[key] = [structuredClone(entry)];
+    assert.deepEqual(validateContent(content), [], `${key} 支持连载`);
+  }
+  const published = toPublishedContent(content);
+  assert.equal(published.notes[0].seriesOrder, 2);
+  assert.equal(published.notes[0].body, entry.body);
+  content.notes[0].seriesOrder = "2";
+  expectError(content, /系列篇序/);
+  content.notes[0].seriesOrder = 0;
+  expectError(content, /系列篇序/);
+  content.notes[0].seriesOrder = 1;
+  content.notes[0].series = "";
+  expectError(content, /先填写系列名称/);
+  content.notes[0].series = 123;
+  expectError(content, /系列名称/);
+  content.notes[0].series = "长".repeat(121);
+  expectError(content, /系列名称/);
+  delete content.notes[0].seriesOrder;
+  delete content.notes[0].series;
+  assert.deepEqual(validateContent(content), [], "旧单篇不必设置系列");
+}
+
+console.log("内容模型、独立设置、博客系列与 PDF / 图片展示选择测试通过。");

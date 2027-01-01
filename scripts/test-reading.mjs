@@ -221,6 +221,36 @@ assert.match(noteFront, /layout: single/);
 assert.match(noteFront, /categories: \["最优传输与应用"\]/, "管理器分类交给模板原生页脚使用");
 assert.match(noteFront, /tags: \["中文 标签","C\+\+","C#","<script>","A&B"\]/, "原生标签保留中文、空格与符号");
 assert.ok(![...files.values()].some(value => /私密分类|私密标签/.test(value)), "未公开标签不进入网页元数据");
+// A series may cross sections and continue through public archived and external entries.
+const seriesContent = structuredClone(content);
+const seriesName = "最优传输 & 应用";
+const makeEpisode = (id, title, seriesOrder, extra = {}) => entry(id, {
+  title, series: seriesName, seriesOrder, readingMode: "page", ...extra
+});
+seriesContent.talks.push(makeEpisode("series-intro", "系列第一篇", 1, { pageSlug: "intro" }));
+seriesContent.notes.push(makeEpisode("series-note", "系列第二篇", 2, { archived: true }));
+seriesContent.notes.push(makeEpisode("series-private", "系列未公开篇", 3, { published: false }));
+seriesContent.notes.push(makeEpisode("series-summary", "系列摘要条目", 3, { readingMode: "summary" }));
+seriesContent.outsideResearch.push(makeEpisode("series-external", "系列外部后续", 4, {
+  readingMode: "external", links: [{ label: "读原文", url: "https://example.org/episode" }]
+}));
+seriesContent.outsideResearch.push(makeEpisode("series-appendix", "系列无序附录", undefined, { series: ` ${seriesName} ` }));
+assert.deepEqual(validateContent(seriesContent), []);
+const seriesFiles = await articleFiles(toPublishedContent(seriesContent, "2026-11-22"));
+const seriesNote = seriesFiles.get("notes/series-note/index.html");
+assert.match(seriesNote, /系列目录 · 最优传输 &amp; 应用/);
+assert.match(seriesNote, /aria-current="page">第 2 篇 · 系列第二篇/);
+assert.match(seriesNote, /上一篇<\/span><a href="\/reading\/talks\/intro\/">第 1 篇 · 系列第一篇/);
+assert.match(seriesNote, /下一篇<\/span><a href="https:\/\/example.org\/episode" target="_blank" rel="noopener noreferrer">第 4 篇 · 系列外部后续/);
+const directory = seriesNote.match(/<details>.*?<\/details>/s)[0];
+assert.match(directory, /系列第一篇.*系列第二篇.*系列外部后续.*系列无序附录/s);
+assert.doesNotMatch(seriesNote, /系列未公开篇|系列摘要条目/);
+assert.equal(seriesFiles.get("notes/shared-id/index.html"), files.get("notes/shared-id/index.html"), "旧文章的产物保持兼容");
+seriesContent.talks.at(-1).published = false;
+const seriesWithoutIntro = await articleFiles(toPublishedContent(seriesContent, "2026-11-22"));
+assert.doesNotMatch(seriesWithoutIntro.get("notes/series-note/index.html"), /系列第一篇|上一篇/);
+assert.ok(!seriesWithoutIntro.has("talks/intro/index.html"));
+
 const withCvFile = structuredClone(content);
 withCvFile.cvDocuments = [entry("resume-file", {documentMode:"pdf",documentPdf:`/images/talk-documents/${documentOwner("cvDocuments","resume-file")}/doc-0123456789abcdefabcd/document.pdf`})];
 withCvFile.cvMaterials = [entry("cv-supporting-file", {documentMode:"pdf",documentPdf:`/images/talk-documents/${documentOwner("cvMaterials","cv-supporting-file")}/doc-0123456789abcdefabcd/document.pdf`})];

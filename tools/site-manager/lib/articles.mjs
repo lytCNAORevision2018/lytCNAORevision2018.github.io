@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import reader from "../vendor/reader.cjs";
 import { readingSections } from "../public/content-options.mjs";
+import { blogSections } from "../public/blog-options.mjs";
 import { isPageSlug } from "../public/display-options.mjs";
 const { renderHtml, escapeHtml } = reader;
 export { escapeHtml };
@@ -275,8 +276,47 @@ export async function renderBody(body = "", format = "markdown") {
   return structuredClone(result);
 }
 
+function readingSeries(content) {
+  const groups = new Map();
+  for (const section of blogSections) {
+    for (const item of content[section] || []) {
+      const name = item.series?.trim();
+      if (!item.published || !name) continue;
+      const external = item.readingMode === "external";
+      const url = external ? item.links?.[0]?.url : articlePath(section, item);
+      if (!url) continue;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push({ item, url, external });
+    }
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => (a.item.seriesOrder ?? Infinity) - (b.item.seriesOrder ?? Infinity));
+  }
+  return groups;
+}
+
+function seriesNavigation(item, groups) {
+  const name = item.series?.trim();
+  const entries = groups.get(name);
+  if (!entries) return "";
+  const current = entries.findIndex((entry) => entry.item === item);
+  if (current < 0) return "";
+  const link = ({ item: episode, url, external }) => {
+    const order = episode.seriesOrder ? `第 ${episode.seriesOrder} 篇 · ` : "";
+    const title = `${order}${escapeHtml(episode.title)}`;
+    if (episode === item) return `<span aria-current="page">${title}</span>`;
+    return `<a href="${escapeHtml(url)}"${external && /^https?:/i.test(url) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${title}</a>`;
+  };
+  const adjacent = [["上一篇", entries[current - 1]], ["下一篇", entries[current + 1]]];
+  const neighbors = adjacent.filter(([, entry]) => entry)
+    .map(([label, entry]) => `<div><span>${label}</span>${link(entry)}</div>`).join("");
+  const directory = entries.map((entry) => `<li>${link(entry)}</li>`).join("");
+  return `<nav class="reading-series" aria-label="系列文章"><details><summary>系列目录 · ${escapeHtml(name)}</summary><ul>${directory}</ul></details>${neighbors ? `<div class="reading-series__neighbors">${neighbors}</div>` : ""}</nav>`;
+}
+
 export async function articleFiles(content) {
   const result = new Map();
+  const groups = readingSeries(content);
   for (const section of readingSections)
     for (const item of content[section] || []) {
       if (!item.published) continue;
@@ -309,7 +349,8 @@ export async function articleFiles(content) {
         ? `<ul>${item.highlights.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>`
         : "";
       const returnPath = item.archived === true ? `/archived/#archive-${section}` : sectionRoutes[section];
-      const html = `<div class="reading-page ${section === "outsideResearch" ? "reading-page--blog" : "reading-page--course"}"><a class="reading-back" href="${returnPath}">← ${sectionNames[section]}</a><p class="reading-meta">${escapeHtml(metadata.filter(Boolean).join(" · "))}</p>${item.summary ? `<p class="reading-lead">${escapeHtml(item.summary)}</p>` : ""}${toc}<div class="reading-body">${rendered.html}${highlights}</div>${links}</div>`;
+      const series = blogSections.includes(section) ? seriesNavigation(item, groups) : "";
+      const html = `<div class="reading-page ${section === "outsideResearch" ? "reading-page--blog" : "reading-page--course"}"><a class="reading-back" href="${returnPath}">← ${sectionNames[section]}</a><p class="reading-meta">${escapeHtml(metadata.filter(Boolean).join(" · "))}</p>${item.summary ? `<p class="reading-lead">${escapeHtml(item.summary)}</p>` : ""}${toc}<div class="reading-body">${rendered.html}${highlights}</div>${links}${series}</div>`;
       // Liquid archives take these fields from the same content used by the manager.
       const tagValues = [...new Set((item.tags || []).filter(tag => typeof tag === "string").map(tag => tag.trim()).filter(Boolean))];
       const category = item.course?.trim();

@@ -3,6 +3,7 @@ import { identifyLink, linkKinds, awardCategory, awardCategories, readingSection
 import { parseTags, taxonomyTerms, matchesTaxonomy } from "./content-taxonomy.mjs";
 import { appearanceDefaults, cvSectionDefinitions, displayColorFields, displayContrast, isDisplayColor, isPageSlug } from "./display-options.mjs";
 import { createTimelineEditor } from "./timeline-editor.mjs";
+import { maxBodyImageBytes, maxBodyImages } from "./body-images.mjs";
 
 const cvAttachmentSections = ["cvDocuments", "cvMaterials"];
 const paletteLabels = { light: "浅色主题", dark: "深色主题" };
@@ -590,7 +591,12 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
       const checked = item[field.name] ?? field.default ?? true;
       return `<label class="toggle field--wide"><input name="${field.name}" type="checkbox"${checked ? " checked" : ""}>${escapeHtml(field.label)}</label>`;
     }
-    if (field.type === "body") return `<section class="body-editor field--wide"><label class="field"><span>${escapeHtml(field.label)}</span><textarea name="body" id="body-source" maxlength="200000" rows="16" placeholder="## 第一讲&#10;正文可插入 $x^2$、独立公式、表格和资料链接。">${escapeHtml(value)}</textarea></label><div class="body-actions"><label class="button button--secondary">导入 .tex / .md<input id="body-import" type="file" accept=".tex,.md,.markdown,.txt" hidden></label><button class="button button--secondary" type="button" data-preview-body>检查阅读效果</button><button class="button button--quiet" type="button" data-body-template>插入课程 / 博客模板</button></div><p class="field-help">Markdown 支持标题、表格、代码与 LaTeX 公式。LaTeX 可导入单个 .tex；依赖外部文件、特殊宏包、TikZ 图形的工程请同时提供 PDF 或原网页链接。保存草稿会保留源码；发布独立页前会验证转换。</p><p id="body-preview-status" role="status" class="field-help"></p><div id="body-preview" class="reading-body" hidden></div></section>`;
+    if (field.type === "number") return `<label class="field"><span>${escapeHtml(field.label)}</span><input name="${field.name}" type="number" min="${field.min}" max="${field.max}" step="1" value="${escapeHtml(value)}" placeholder="${escapeHtml(field.placeholder || "")}"><span class="field-help">篇序较小的在前；留空的篇目排在有篇序的后面，按栏目中的顺序排列。</span></label>`;
+    if (field.name === "series") {
+      const names = [...new Set(["talks", "notes", "outsideResearch"].flatMap(key => state.content[key] || []).map(item => item.series?.trim()).filter(Boolean))];
+      return `<label class="field"><span>${escapeHtml(field.label)}</span><input name="series" type="text" list="existing-series" maxlength="120" value="${escapeHtml(value)}" placeholder="${escapeHtml(field.placeholder)}"><datalist id="existing-series">${names.map(name => `<option value="${escapeHtml(name)}"></option>`).join("")}</datalist><span class="field-help">留空是单篇文章。同名系列自动显示目录和前后篇链接；未公开篇目不会出现在目录中。</span></label>`;
+    }
+    if (field.type === "body") return `<section class="body-editor field--wide"><label class="field"><span>${escapeHtml(field.label)}</span><textarea name="body" id="body-source" maxlength="200000" rows="16" placeholder="## 第一讲&#10;正文可插入 $x^2$、独立公式、表格和资料链接。">${escapeHtml(value)}</textarea></label><div class="markdown-toolbar" role="group" aria-label="Markdown 写作工具">${[["heading", "标题"], ["bold", "加粗"], ["link", "链接"], ["quote", "引用"], ["code", "代码"], ["table", "表格"]].map(([action,label]) => `<button class="button button--quiet" type="button" data-markdown="${action}">${label}</button>`).join("")}</div><div class="body-actions"><label class="button button--secondary">导入 .tex / .md<input id="body-import" type="file" accept=".tex,.md,.markdown,.txt" hidden></label><button class="button button--secondary" type="button" data-preview-body>检查阅读效果</button><button class="button button--quiet" type="button" data-body-template>插入课程 / 博客模板</button></div>${["talks", "notes", "outsideResearch"].includes(state.editing.sectionKey) ? `<div class="body-images-editor"><label class="field"><span>图片说明（插入前可填写）</span><input id="body-image-alt" type="text" maxlength="300" placeholder="简要描述图片内容，方便读者理解"></label><label class="button button--secondary">上传正文图片<input id="body-image-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><p class="field-help">支持 PNG、JPEG、WebP，每张最多 5 MB。上传后自动插入正文；也可从下方图片库再次插入。图片先保存在本机，随公开的站内正文发布。</p><p class="field-help" id="body-image-status" role="status"></p><div id="body-images" class="body-images"></div></div>` : ""}<details class="markdown-help"><summary>Markdown 语法与写作说明</summary><p>用 <code>## 标题</code> 分节，<code>**文字**</code> 加粗，<code>- 内容</code> 写列表，<code>[名称](网址)</code> 添加链接，<code>![图片说明](图片地址)</code> 插图。支持引用、代码块、表格以及 <code>$x^2$</code> 公式；正文按所选格式直接渲染。</p><p>LaTeX 可导入单个 .tex；依赖外部文件、特殊宏包、TikZ 图形的工程请同时提供 PDF 或原网页链接。保存草稿会保留源码；发布独立页前会验证转换。</p></details><p id="body-preview-status" role="status" class="field-help"></p><div id="body-preview" class="reading-body" hidden></div></section>`;
     if (field.type === "textarea") {
       return `<label class="field field--wide"><span>${escapeHtml(field.label)}</span><textarea name="${escapeHtml(field.name)}"${field.required ? " required" : ""} placeholder="${escapeHtml(field.placeholder || "")}">${escapeHtml(value)}</textarea></label>`;
     }
@@ -661,6 +667,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
       item,
       sessionId: crypto.randomUUID(),
       pendingDocument: null,
+      pendingImages: [],
       uploading: false
     };
     document.querySelector("#item-dialog-eyebrow").textContent = definition.label;
@@ -678,6 +685,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     updateItemAddress();
     itemDialog.showModal();
     updateTalkPdfControls();
+    renderBodyImages();
     const firstInput = itemFormFields.querySelector("input:not([type=checkbox]), textarea");
     firstInput?.focus();
   }
@@ -697,6 +705,10 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
       else if (field.type === "tags") {
         const existing = Array.isArray(item[field.name]) ? item[field.name] : [];
         item[field.name] = raw === existing.join("，").trim() ? existing : parseTags(raw);
+      }
+      else if (field.type === "number") {
+        if (raw === "") delete item[field.name];
+        else item[field.name] = Number(raw);
       }
       else item[field.name] = raw;
     }
@@ -874,13 +886,111 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     target.hidden = true;
     setItemDialogBusy(true);
     try {
-      const result = await api("/api/render-body",{method:"POST",body:JSON.stringify({body:item.body || "",bodyFormat:item.bodyFormat || "markdown"})});
+      const result = await api("/api/render-body",{method:"POST",body:JSON.stringify({body:item.body || "",bodyFormat:item.bodyFormat || "markdown",sectionKey:state.editing.sectionKey,itemId:item.id,bodyImages:item.bodyImages || []})});
       if (state.editing?.sessionId !== session) return;
       target.innerHTML = result.html;
+      for (const image of target.querySelectorAll("img")) {
+        const source = image.getAttribute("src");
+        if (source?.startsWith("/images/body-images/")) image.src = bodyImagePreviewUrl(source);
+        else if (source?.startsWith("/images/talk-documents/")) image.src = talkDocumentPreviewUrl(source);
+      }
       target.hidden = false;
       status.textContent = `阅读预览已生成，${result.toc.length} 个标题。请检查正文和公式是否完整。`;
     } catch(error) { status.textContent = error.message; showToast(error.message,"error"); }
     finally { if(state.editing?.sessionId === session)setItemDialogBusy(false); }
+  }
+
+  function insertBodyText(text, start, end) {
+    const source = document.querySelector("#body-source");
+    if (!source) return;
+    const from = start ?? source.selectionStart, to = end ?? source.selectionEnd;
+    if (source.value.length - (to - from) + text.length > 200000) throw new Error("正文最多 200000 个字符，请先缩短正文。");
+    source.setRangeText(text, from, to, "end");
+    source.focus();
+    source.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function insertMarkdown(action) {
+    if (itemForm.elements.bodyFormat.value !== "markdown") {
+      showToast("请在 Markdown 格式下使用这些写作工具。", "error");
+      return;
+    }
+    const source = document.querySelector("#body-source");
+    const selected = source.value.slice(source.selectionStart, source.selectionEnd);
+    const snippets = {
+      heading: `\n\n## ${selected || "小节标题"}\n\n`,
+      bold: `**${selected || "加粗文字"}**`,
+      link: `[${selected || "链接名称"}](https://example.com/)`,
+      quote: `\n\n${(selected || "引用文字").split("\n").map(line => `> ${line}`).join("\n")}\n\n`,
+      code: `\n\n\`\`\`text\n${selected || "代码内容"}\n\`\`\`\n\n`,
+      table: "\n\n| 项目 | 内容 |\n| --- | --- |\n| 第一项 | 说明 |\n\n"
+    };
+    if (snippets[action]) insertBodyText(snippets[action]);
+  }
+
+  function bodyImagePreviewUrl(url) {
+    return `/preview/body-images/${url.slice("/images/body-images/".length)}?token=${encodeURIComponent(token)}`;
+  }
+
+  function imageMarkdown(url) {
+    const label = (document.querySelector("#body-image-alt")?.value.trim() || "图片说明").replace(/[\\[\]\r\n]/g, " ");
+    return itemForm.elements.bodyFormat.value === "latex" ? `\n\n\\includegraphics{${url}}\n\n` : `\n\n![${label}](${url})\n\n`;
+  }
+
+  function renderBodyImages() {
+    const container = document.querySelector("#body-images");
+    if (!container || !state.editing) return;
+    const images = state.editing.item.bodyImages || [];
+    container.innerHTML = images.map((url,index) => `<figure class="body-image"><img src="${escapeHtml(bodyImagePreviewUrl(url))}" alt="正文图片 ${index + 1}" loading="lazy"><figcaption><span>图片 ${index + 1}</span><button class="button button--quiet" type="button" data-insert-body-image="${index}">插入正文</button><button class="button button--quiet button--danger" type="button" data-remove-body-image="${index}">移除</button></figcaption></figure>`).join("");
+  }
+
+  async function discardBodyImages(editing) {
+    for (const url of editing.pendingImages || []) {
+      await api("/api/body-image", {method:"DELETE",body:JSON.stringify({sectionKey:editing.sectionKey,itemId:editing.item.id,url,baseRevision:state.revision})});
+    }
+  }
+
+  async function uploadBodyImages(files) {
+    if (!files.length || !state.editing || state.editing.uploading) return;
+    const editing = state.editing, session = editing.sessionId;
+    const source = document.querySelector("#body-source");
+    let position = source.selectionStart, selectionEnd = source.selectionEnd;
+    const status = document.querySelector("#body-image-status");
+    setItemDialogBusy(true);
+    try {
+      for (const file of files) {
+        if ((editing.item.bodyImages?.length || 0) >= maxBodyImages) throw new Error(`每篇最多保存 ${maxBodyImages} 张图片，请先移除不需要的图片。`);
+        if (file.size > maxBodyImageBytes) throw new Error(`“${file.name}”超过 5 MB，请缩小后再上传。`);
+        if (!/^(?:image\/png|image\/jpeg|image\/webp)$/.test(file.type)) throw new Error("请选择 PNG、JPEG 或 WebP 图片。");
+        status.textContent = `正在保存图片：${file.name}`;
+        const dataUrl = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("图片读取失败，请重新选择。"));
+          reader.readAsDataURL(file);
+        });
+        const result = await api("/api/body-image", {method:"POST",body:JSON.stringify({sectionKey:editing.sectionKey,itemId:editing.item.id,baseRevision:state.revision,mimeType:file.type,data:dataUrl.split(",")[1]})});
+        if (state.editing?.sessionId !== session) return;
+        editing.pendingImages.push(result.url);
+        editing.item.bodyImages = [...new Set([...(editing.item.bodyImages || []),result.url])];
+        const markdown = imageMarkdown(result.url);
+        insertBodyText(markdown, position, selectionEnd);
+        position += markdown.length;
+        selectionEnd = position;
+        renderBodyImages();
+      }
+      status.textContent = "图片已插入正文。请检查阅读效果，再保存条目和本地草稿。";
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      showToast(error.message, "error");
+    } finally {
+      if (state.editing?.sessionId === session) {
+        setItemDialogBusy(false);
+        renderBodyImages();
+        const input = document.querySelector("#body-image-upload");
+        if (input) input.value = "";
+      }
+    }
   }
 
   async function importBody(file) {
@@ -945,10 +1055,13 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
       showToast("附件仍在处理，请等待完成后再关闭。", "error");
       return;
     }
+    setItemDialogBusy(true);
     if (editing.pendingDocument) {
       await discardPendingTalkDocument(editing.pendingDocument).catch(() => undefined);
     }
+    await discardBodyImages(editing).catch(() => undefined);
     if (state.editing?.sessionId === editing.sessionId) {
+      setItemDialogBusy(false);
       state.editing = null;
       itemDialog.close();
     }
@@ -1354,6 +1467,35 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
 
   itemForm.addEventListener("click", (event) => {
     if (state.editing?.uploading) { event.preventDefault(); return; }
+    const markdownButton = event.target.closest("[data-markdown]");
+    if (markdownButton) {
+      try { insertMarkdown(markdownButton.dataset.markdown); }
+      catch (error) { showToast(error.message, "error"); }
+      return;
+    }
+    const insertImage = event.target.closest("[data-insert-body-image]");
+    if (insertImage) {
+      const url = state.editing.item.bodyImages?.[Number(insertImage.dataset.insertBodyImage)];
+      if (url) {
+        try { insertBodyText(imageMarkdown(url)); }
+        catch (error) { showToast(error.message, "error"); }
+      }
+      return;
+    }
+    const removeImage = event.target.closest("[data-remove-body-image]");
+    if (removeImage) {
+      const index = Number(removeImage.dataset.removeBodyImage);
+      const url = state.editing.item.bodyImages?.[index];
+      if (url && document.querySelector("#body-source").value.includes(url)) {
+        showToast("请先删除正文中引用这张图片的语句，再从图片库移除。", "error");
+        document.querySelector("#body-source").focus();
+        return;
+      }
+      state.editing.item.bodyImages?.splice(index,1);
+      renderBodyImages();
+      document.querySelector("#body-image-status").textContent = "已从当前图片库移除；保存并发布后会同步清理云端文件。";
+      return;
+    }
     const suggestion = event.target.closest("[data-suggest-tag]");
     if (suggestion) {
       const input = itemForm.elements.tags;
@@ -1409,6 +1551,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     if (event.target.id === "talk-pdf-upload") {
       uploadTalkPdf(event.target.files[0]).catch((error) => showToast(error.message, "error"));
     }
+    if (event.target.id === "body-image-upload") uploadBodyImages([...event.target.files]);
     if (event.target.id === "talk-document-mode") changeTalkDocumentMode(event.target.value).catch((error) => showToast(error.message, "error"));
   });
 
@@ -1446,6 +1589,11 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
         return;
       }
     }
+    if (item.seriesOrder !== undefined && !item.series?.trim()) {
+      showToast("填写篇序时，请先填写系列名称。", "error");
+      itemForm.elements.series.focus();
+      return;
+    }
     if (item.readingMode === "external" && !item.links[0]?.url) { showToast("跳转阅读需要先填写第一个资料链接。","error"); return; }
     if (item.links.some((link) => !link.label || !link.url)) {
       showToast("每个链接都需要名称和地址。", "error");
@@ -1459,6 +1607,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
     if (editing.index === null) items.push(item);
     else items[editing.index] = item;
     editing.pendingDocument = null;
+    editing.pendingImages = [];
     state.editing = null;
     itemDialog.close();
     markDirty();
@@ -1485,7 +1634,7 @@ const paletteLabels = { light: "浅色主题", dark: "深色主题" };
   document.querySelector("#shutdown-button").addEventListener("click", shutdownManager);
 
   window.addEventListener("beforeunload", (event) => {
-    const hasPendingTalkDocument = Boolean(state.editing?.uploading || state.editing?.pendingDocument);
+    const hasPendingTalkDocument = Boolean(state.editing || state.editing?.uploading || state.editing?.pendingDocument);
     if (!state.dirty && !hasPendingTalkDocument) return;
     event.preventDefault();
     event.returnValue = "";

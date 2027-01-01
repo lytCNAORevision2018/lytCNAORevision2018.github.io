@@ -108,3 +108,5 @@ node scripts/audit-site.mjs --site _site
 - 本机已安装 ResearchBoost WSL 中的 Pandoc 3.1.3；Windows 管理器在没有本机 `pandoc` 时自动调用它。云端验证使用 Ubuntu 24.04 的同版软件包。
 - Markdown、清理器与公式排版器已打包在 `tools/site-manager/vendor/reader.cjs`；公式样式和字体位于 `assets/reader/`，访客不需要连接 CDN。维护依赖时执行 `npm ci` 和 `npm run build:reader`，保留锁文件及许可文件。
 - 独立页必须通过与 JSON 正文重新生成结果的逐文件比对；不可通过关闭审计或放开整个 PDF 目录来添加功能。
+- 博客系列使用可选 `series` 和 `seriesOrder`，范围限于分享、笔记与科研学习以外三个栏目；系列导航只纳入公开且可阅读的篇目，归档保留阅读入口。
+- 正文图片使用可选 `bodyImages` 受管引用，只支持上述三个栏目。原文件先存入 `.site-manager/body-images/`，只有公开站内正文中实际使用的本条目图片才可写入 `images/body-images/`。目录范围虽加入日常发布路径，仍须逐一核对条目归属、内容摘要、公开引用、文件格式和大小；源审计与成品审计不得放宽为整个目录可公开。删除或取消公开须纳入原有快照、暂存区和失败恢复事务。

@@ -841,6 +841,17 @@ a {
 .reading-body td, .reading-body th { padding: .5rem .8rem; border: 1px solid var(--border); }
 .reading-body pre, .reading-body .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: .5rem 0; }
 .reading-body img { max-width: 100%; }
+.markdown-toolbar { display:flex; flex-wrap:wrap; gap:.35rem; margin:.5rem 0; }
+.markdown-toolbar .button { min-height:2.5rem; }
+.markdown-help { margin:1rem 0; font-size:.9rem; line-height:1.85; }
+.markdown-help > summary { cursor:pointer; font-weight:600; }
+.markdown-help code { overflow-wrap:anywhere; }
+.body-images-editor { padding:1rem; margin:1rem 0; border:1px solid var(--border); border-radius:.35rem; background:var(--surface); }
+.body-images { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1rem; margin-top:1rem; }
+.body-image { margin:0; padding:.6rem; border:1px solid var(--border); border-radius:.35rem; min-width:0; }
+.body-image > img { display:block; width:100%; height:10rem; object-fit:contain; }
+.body-image figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; font-size:.875rem; padding-top:.5rem; }
+.body-image figcaption > span { margin-right:auto; }
 @media(max-width:560px) { .link-row .link-type { flex-basis: auto; } .reading-body { padding: .8rem; } }
 
 .award-filters { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0; }

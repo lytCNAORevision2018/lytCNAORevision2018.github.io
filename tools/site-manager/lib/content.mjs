@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { readingSections, documentSections, linkKinds, identifyLink, awardCategories } from "../public/content-options.mjs";
 import { appearanceDefaults, cvSectionDefinitions, displayColorFields, isDisplayColor, isPageSlug } from "../public/display-options.mjs";
 import { resolveTimeline, validateTimeline } from "../public/timeline-options.mjs";
+import { validateItemBodyImages } from "./body-images.mjs";
 
 export const websiteTextDefaults = JSON.parse(readFileSync(new URL("../../../_data/website_text.json", import.meta.url), "utf8"));
 
@@ -187,6 +188,13 @@ for (const section of sectionDefinitions) {
   const tagsField = section.fields.find(field => field.name === "tags");
   if (tagsField) tagsField.label = "标签（可多个）";
   if (section.key !== "talks") section.fields.push({name:"documentPages",label:"附件 PDF",type:"talkPdf"});
+  if (["talks", "notes", "outsideResearch"].includes(section.key)) {
+    const bodyIndex = section.fields.findIndex(field => field.name === "bodyFormat");
+    section.fields.splice(bodyIndex, 0,
+      {name:"series",label:"系列 / 连载（可留空）",type:"text",placeholder:"同名文章自动组成一个系列，也可跨这三个栏目连载"},
+      {name:"seriesOrder",label:"系列篇序（可留空）",type:"number",min:1,max:99999,placeholder:"例如：1、2、3"}
+    );
+  }
 }
 
 // Preserve legacy talk paths; other sections get a deterministic owner namespace.
@@ -490,6 +498,7 @@ export function validateContent(content) {
         errors.push(`${path} 必须是对象`);
         return;
       }
+      errors.push(...validateItemBodyImages(section.key, item, path));
       if (!ID_PATTERN.test(item.id || "")) errors.push(`${path} 的 ID 格式不正确`);
       if (ids.has(item.id)) errors.push(`${section.label}中存在重复 ID：${item.id}`);
       ids.add(item.id);
@@ -537,6 +546,12 @@ export function validateContent(content) {
         if (item.readingMode === "external" && !item.links?.[0]?.url) errors.push(`${path} 选择外部阅读时需要第一个资料链接`);
         if (item.course !== undefined && typeof item.course !== "string") errors.push(`${path} 的分类必须是文字`);
         if (item.showToc !== undefined && typeof item.showToc !== "boolean") errors.push(`${path} 的目录开关不正确`);
+      }
+      if (item.series !== undefined || item.seriesOrder !== undefined) {
+        if (!["talks", "notes", "outsideResearch"].includes(section.key)) errors.push(`${path} 不支持博客系列`);
+        if (item.series !== undefined && (typeof item.series !== "string" || item.series.length > 120)) errors.push(`${path} 的系列名称必须是最多 120 个字符的文字`);
+        if (item.seriesOrder !== undefined && (!Number.isInteger(item.seriesOrder) || item.seriesOrder < 1 || item.seriesOrder > 99999)) errors.push(`${path} 的系列篇序必须是 1 到 99999 的整数`);
+        if (item.seriesOrder !== undefined && (typeof item.series !== "string" || !item.series.trim())) errors.push(`${path} 填写篇序时请先填写系列名称`);
       }
       if (documentSections.includes(section.key)) {
         const owner = documentOwner(section.key,item.id);
@@ -600,6 +615,7 @@ export function toPublishedContent(content, date) {
       delete item.body;
       delete item.bodyFormat;
       delete item.showToc;
+      delete item.bodyImages;
     }
   }
   const timeline = published.website?.timeline;

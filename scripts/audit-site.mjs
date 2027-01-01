@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { parseTalkDocumentPdf, resolvedWebsiteProfile, talkDocumentFiles, validateContent, documentItems } from "../tools/site-manager/lib/content.mjs";
 import { auditArticleFiles, articleFiles, renderBody } from "../tools/site-manager/lib/articles.mjs";
 import { readingSections, awardCategory, awardCategories } from "../tools/site-manager/public/content-options.mjs";
+import { collectPublishedBodyImages, pointsToBodyImages, verifyBodyImageFile } from "../tools/site-manager/lib/body-images.mjs";
+import { maxBodyImageBytes } from "../tools/site-manager/public/body-images.mjs";
 import { resolveTimeline } from "../tools/site-manager/public/timeline-options.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -96,6 +98,36 @@ async function auditTalkDocumentTree(root, content) {
   const actual = new Set(files.map((path) => `/${relative(root, path).replaceAll("\\", "/")}`));
   for (const file of expected) if (!actual.has(file)) fail(`公开讲义文件不存在：${file}`);
   for (const file of actual) if (!expected.has(file)) fail(`存在未选择公开的讲义文件：${file}`);
+}
+
+async function auditBodyImageTree(root, content) {
+  let approved;
+  try { approved = await collectPublishedBodyImages(content); }
+  catch (error) { fail(error.message); return new Set(); }
+  const actual = new Set();
+  async function visit(directory) {
+    if (!(await exists(directory))) return;
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await visit(path);
+        continue;
+      }
+      const reference = `/${relative(root, path).replaceAll("\\", "/")}`;
+      if (!entry.isFile() || !approved.has(reference)) {
+        fail(`存在未选择公开的正文图片文件：${reference}`);
+        continue;
+      }
+      actual.add(reference);
+      try {
+        if ((await stat(path)).size > maxBodyImageBytes) throw new Error(`正文图片超过 5 MB：${reference}`);
+        verifyBodyImageFile(await readFile(path), reference);
+      } catch (error) { fail(error.message); }
+    }
+  }
+  await visit(resolve(root, "images", "body-images"));
+  for (const reference of approved) if (!actual.has(reference)) fail(`公开正文图片不存在：${reference}`);
+  return approved;
 }
 
 async function exists(path) {
@@ -267,6 +299,7 @@ async function auditSource() {
     if (!(await exists(resolve(repositoryRoot, "images", websiteAvatar)))) fail(`网站独立头像文件不存在：images/${websiteAvatar}`);
   }
   await auditTalkDocumentTree(repositoryRoot, content);
+  await auditBodyImageTree(repositoryRoot, content);
   try { for(const error of await auditArticleFiles(repositoryRoot,content))fail(error); }catch(error){fail(error.message);}
   for(const key of readingSections)for(const item of content[key] || [])if(item.published && item.body && item.readingMode !== "external" && item.readingMode !== "summary") {
     try { for(const url of (await renderBody(item.body,item.bodyFormat || "markdown")).links) {
@@ -290,6 +323,7 @@ async function auditBuiltSite(siteDirectory) {
   }catch(error){fail(error.message);}
   const allowedPdfs = publicPdfPaths(managedContent);
   await auditTalkDocumentTree(siteDirectory, managedContent);
+  const approvedBodyImages = await auditBodyImageTree(siteDirectory, managedContent);
   const files = await walk(siteDirectory, { ignore: new Set() });
   for (const path of files) {
     if (extname(path).toLowerCase() === ".pdf") await auditPdfFile(path, siteDirectory, allowedPdfs);
@@ -398,6 +432,7 @@ async function auditBuiltSite(siteDirectory) {
         continue;
       }
       if (recognizePdf(url) && !allowedPdfUrl(url, allowedPdfs)) fail(`${name} 含有未选择公开的 PDF 地址：${value}`);
+      if (pointsToBodyImages(url.href, expectedOrigin) && !approvedBodyImages.has(url.pathname)) fail(`${name} 引用了未选择公开的正文图片：${value}`);
       if (isSiteLink(url) && !(await resolveBuiltTarget(siteDirectory, url.pathname))) {
         fail(`${name} 的站内资源不存在：${value}`);
       }

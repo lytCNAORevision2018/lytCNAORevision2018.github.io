@@ -7,6 +7,7 @@ import { basename, dirname, extname, join, normalize, relative, resolve, sep } f
 import {
   access,
   copyFile,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -31,6 +32,8 @@ import {
 import { normalizeLegacyItemIds } from "./public/item-ids.mjs";
 import { readingSections, documentSections } from "./public/content-options.mjs";
 import { renderBody, syncArticleFiles } from "./lib/articles.mjs";
+import { bodyImageOwner, bodyImageReferences, collectPublishedBodyImages, decodeBodyImageUpload, validateItemBodyImages, verifyBodyImageFile } from "./lib/body-images.mjs";
+import { bodyImageMimeTypes, bodyImageRoot, bodyImageSections, maxBodyImageBytes, parseBodyImagePath } from "./public/body-images.mjs";
 
 const execFileAsync = promisify(execFile);
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +53,10 @@ const pdfTemporaryRoot = resolve(localStateDirectory, "pdf-temp");
 const publishTalkTemporaryRoot = resolve(localStateDirectory, "publish-talk-documents");
 const publicTalkDocumentDirectory = resolve(repositoryRoot, "images", "talk-documents");
 const publicReadingDirectory = resolve(repositoryRoot,"reading");
+const bodyImageSubdirectory = "images/body-images";
+const draftBodyImageDirectory = resolve(localStateDirectory, "body-images");
+const publicBodyImageDirectory = resolve(repositoryRoot, bodyImageSubdirectory);
+const maxPublishedBodyImageBytes = 200 * 1024 * 1024;
 const profileAvatarNames = ["profile-user.jpg", "profile-user.jpeg", "profile-user.png", "profile-user.webp"];
 const profileAvatarPaths = profileAvatarNames.map((name) => resolve(repositoryRoot, "images", name));
 const websiteAvatarNames = ["website-profile.jpg", "website-profile.jpeg", "website-profile.png", "website-profile.webp"];
@@ -159,6 +166,7 @@ const bootstrapManagedPaths = [
   "images/profile-user.webp",
   "images/manifest.json",
   "images/talk-documents",
+  bodyImageSubdirectory,
   "markdown_generator",
   "scripts/validate-content.mjs",
   "scripts/audit-site.mjs",
@@ -181,6 +189,7 @@ const dailyManagedPaths = [
   "images/profile-user.png",
   "images/profile-user.webp",
   "images/talk-documents",
+  bodyImageSubdirectory,
   ...websiteAvatarNames.map((name) => `images/${name}`)
 ];
 
@@ -514,6 +523,60 @@ async function syncPublishedTalkDocuments(content) {
   }
 }
 
+async function loadBodyImage(reference) {
+  const parsed = parseBodyImagePath(reference);
+  if (!parsed) throw clientError("正文图片地址不正确。", 422);
+  const draftFile = resolve(draftBodyImageDirectory, parsed.relativePath);
+  const publicFile = resolve(publicBodyImageDirectory, parsed.relativePath);
+  const source = await exists(draftFile) ? draftFile : publicFile;
+  const info = await lstat(source).catch(() => null);
+  if (!info?.isFile() || info.size > maxBodyImageBytes) throw clientError(`正文图片缺失或超过大小限制：${reference}`, 422);
+  const bytes = await readFile(source);
+  try { verifyBodyImageFile(bytes, reference); }
+  catch (error) { throw clientError(error.message, 422); }
+  return { bytes, draftFile, source, parsed };
+}
+
+async function syncPublishedBodyImages(content, approved) {
+  const localReferences = bodyImageReferences(content);
+  if (!localReferences.size && !(await exists(publicBodyImageDirectory))) return;
+  const stagedRoot = resolve(publishTalkTemporaryRoot, `body-images-${randomBytes(10).toString("hex")}`);
+  await mkdir(stagedRoot, { recursive: true });
+  try {
+    let totalBytes = 0;
+    for (const reference of localReferences) {
+      const { bytes, draftFile, source, parsed } = await loadBodyImage(reference);
+      if (approved.has(reference)) {
+        totalBytes += bytes.length;
+        if (totalBytes > maxPublishedBodyImageBytes) throw clientError("公开正文图片合计超过 200 MB，请压缩后再发布。", 422);
+        await atomicWrite(resolve(stagedRoot, parsed.relativePath), bytes);
+      } else if (source !== draftFile) {
+        // Unpublishing an existing article must keep its pictures available for local editing.
+        await atomicWrite(draftFile, bytes);
+      }
+    }
+    if (approved.size) await replaceDirectory(stagedRoot, publicBodyImageDirectory);
+    else await rm(publicBodyImageDirectory, { recursive: true, force: true });
+  } finally {
+    await rm(stagedRoot, { recursive: true, force: true });
+  }
+}
+
+async function pruneDraftBodyImages(content) {
+  if (!(await exists(draftBodyImageDirectory))) return;
+  const referenced = bodyImageReferences(content);
+  for (const owner of await readdir(draftBodyImageDirectory, { withFileTypes: true })) {
+    if (!owner.isDirectory() || !/^entry-[a-f0-9]{32}$/.test(owner.name)) continue;
+    const ownerDirectory = resolve(draftBodyImageDirectory, owner.name);
+    for (const entry of await readdir(ownerDirectory, { withFileTypes: true })) {
+      const reference = `${bodyImageRoot}${owner.name}/${entry.name}`;
+      if (entry.isFile() && parseBodyImagePath(reference) && !referenced.has(reference)) {
+        await rm(resolve(ownerDirectory, entry.name), { force: true });
+      }
+    }
+  }
+}
+
 async function syncPublishedAvatar(content) {
   const references = new Set([content.profile?.avatar, content.website?.profile?.avatar]);
   for (const avatarPath of allAvatarPaths) {
@@ -605,6 +668,7 @@ async function reconciledDraftBaseCommit(content, storedBaseCommit, headCommit) 
     await git(["merge-base", "--is-ancestor", storedBaseCommit, headCommit]);
     const published = await readJson(publishedContentPath);
     const projected = toPublishedContent(content, published.meta?.lastUpdated || content.meta?.lastUpdated || shanghaiDate());
+    await collectPublishedBodyImages(projected, { trim: true });
     if (contentRevision(projected) === contentRevision(published)) return headCommit;
   } catch {
     // Keep the stored base until Git ancestry and the public content agree.
@@ -647,6 +711,7 @@ async function saveDraft(content, baseRevision, baseCommit, { pruneTalkDocuments
     throw error;
   }
   await validateTalkDocumentFiles(content);
+  for (const reference of bodyImageReferences(content)) await loadBodyImage(reference);
   await backupDraft();
   const draftBaseCommit = baseCommit && baseCommit === current.headCommit
     ? baseCommit
@@ -1325,6 +1390,8 @@ async function snapshotPublishState() {
   const hadContent = await exists(publishedContentPath);
   const hadTalkDocuments = await exists(publicTalkDocumentDirectory);
   const hadReading = await exists(publicReadingDirectory);
+  const hadBodyImages = await exists(publicBodyImageDirectory);
+  const bodyImagesBackup = resolve(root, "body-images");
   const readingBackup = resolve(root,"reading");
   const { stdout: indexTreeOutput } = await git(["write-tree"]);
   const avatarSnapshot = await snapshotOptionalFiles(allAvatarPaths);
@@ -1332,12 +1399,13 @@ async function snapshotPublishState() {
   if (hadContent) await copyFile(publishedContentPath, contentBackup);
   if (hadTalkDocuments) await copyDirectory(publicTalkDocumentDirectory, talkDocumentsBackup);
   if (hadReading) await copyDirectory(publicReadingDirectory,readingBackup);
+  if (hadBodyImages) await copyDirectory(publicBodyImageDirectory, bodyImagesBackup);
   return {
     root,
     contentBackup,
     talkDocumentsBackup, hadReading, readingBackup,
     hadContent,
-    hadTalkDocuments,
+    hadTalkDocuments, hadBodyImages, bodyImagesBackup,
     avatarSnapshot,
     indexTree: indexTreeOutput.trim()
   };
@@ -1354,6 +1422,8 @@ async function restorePublishState(snapshot) {
   } else {
     await rm(publicTalkDocumentDirectory, { recursive: true, force: true });
   }
+  if (snapshot.hadBodyImages) await replaceDirectory(snapshot.bodyImagesBackup, publicBodyImageDirectory);
+  else await rm(publicBodyImageDirectory, { recursive: true, force: true });
   if(snapshot.hadReading) await replaceDirectory(snapshot.readingBackup,publicReadingDirectory);
   else await rm(publicReadingDirectory,{recursive:true,force:true});
   await restoreOptionalFiles(snapshot.avatarSnapshot);
@@ -1374,13 +1444,16 @@ async function publishContent(content, commitMessage, baseCommit) {
   await ensureManagedCommitRange(remoteCommit, headBeforeFetch, allowedPaths);
 
   const publicContent = toPublishedContent(content, shanghaiDate());
-  const expectedPublicRevision = contentRevision(publicContent);
   const errors = validateContent(publicContent);
   if (errors.length > 0) {
     const error = new Error("公开内容校验未通过。");
     error.details = errors;
     throw error;
   }
+  let approvedBodyImages;
+  try { approvedBodyImages = await collectPublishedBodyImages(publicContent, { trim: true }); }
+  catch (error) { throw clientError(error.message, 422); }
+  const expectedPublicRevision = contentRevision(publicContent);
   const linkWarnings = await auditExternalReferences(publicContent);
   await assertHeadCommit(headBeforeFetch, "本地 HEAD 在发布准备期间发生变化，已停止发布，避免夹带其他提交。");
   const snapshot = await snapshotPublishState();
@@ -1391,6 +1464,7 @@ async function publishContent(content, commitMessage, baseCommit) {
     await syncPublishedAvatar(publicContent);
     await materializeDraftTalkDocuments(content, publicContent);
     await syncPublishedTalkDocuments(publicContent);
+    await syncPublishedBodyImages(content, approvedBodyImages);
     await syncArticleFiles(repositoryRoot,publicContent);
     await atomicWrite(publishedContentPath, `${JSON.stringify(publicContent, null, 2)}\n`);
     await execFileAsync(process.execPath, [resolve(repositoryRoot, "scripts", "audit-site.mjs"), "--source"], execOptions);
@@ -1401,6 +1475,9 @@ async function publishContent(content, commitMessage, baseCommit) {
     const approvedPdfs = new Set(documentItems(publicContent).filter((talk) => talk.documentMode === "pdf").map((talk) => talk.documentPdf?.slice(1)).filter(Boolean));
     const unexpectedPdfs = stagedPdfOutput.split(/\r?\n/).filter(Boolean).filter((path) => !approvedPdfs.has(path));
     if (unexpectedPdfs.length) throw new Error(`发布已停止：暂存区包含未选择公开的 PDF。\n${unexpectedPdfs.join("\n")}`);
+    const { stdout: stagedImageOutput } = await git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--", bodyImageSubdirectory]);
+    const unexpectedImages = stagedImageOutput.split("\0").filter(Boolean).filter(path => !approvedBodyImages.has(`/${path}`));
+    if (unexpectedImages.length) throw new Error(`发布已停止：暂存区包含未选择公开的正文图片。\n${unexpectedImages.join("\n")}`);
     const { stdout: stagedPathsOutput } = await git(["-c", "core.quotepath=false", "diff", "--cached", "--name-only", "-z"]);
     const unexpectedStagedPaths = stagedPathsOutput.split("\0").filter(Boolean).filter((path) => !isManagedPath(path, allowedPaths));
     if (unexpectedStagedPaths.length > 0) {
@@ -1713,6 +1790,28 @@ async function serveTalkDocumentPreview(request, response, url) {
   }
 }
 
+async function serveBodyImagePreview(request, response, url) {
+  if (!["GET", "HEAD"].includes(request.method)) {
+    response.setHeader("Allow", "GET, HEAD");
+    throw clientError("图片预览仅支持 GET 或 HEAD 请求。", 405);
+  }
+  if (url.searchParams.get("token") !== token) throw clientError("预览会话已失效。", 401);
+  const reference = `${bodyImageRoot}${url.pathname.slice("/preview/body-images/".length)}`;
+  if (!parseBodyImagePath(reference)) throw clientError("找不到正文图片。", 404);
+  let image;
+  try { image = await loadBodyImage(reference); }
+  catch { throw clientError("找不到正文图片。", 404); }
+  response.writeHead(200, {
+    "Cache-Control": "no-store",
+    "Content-Type": bodyImageMimeTypes[image.parsed.extension],
+    "Content-Length": image.bytes.length,
+    "Content-Disposition": "inline",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff"
+  });
+  response.end(request.method === "HEAD" ? undefined : image.bytes);
+}
+
 async function handleApi(request, response, pathname) {
   if (!authorized(request)) {
     errorResponse(response, 401, "管理器会话已失效，请关闭窗口后重新启动。");
@@ -1725,7 +1824,17 @@ async function handleApi(request, response, pathname) {
 
   if (request.method === "POST" && pathname === "/api/render-body") {
     const body = await readBody(request);
-    try { jsonResponse(response,200,{ok:true,...await renderBody(body.body,body.bodyFormat || "markdown")}); }
+    try {
+      const rendered = await renderBody(body.body, body.bodyFormat || "markdown");
+      const item = { id: body.itemId, bodyImages: body.bodyImages };
+      const errors = validateItemBodyImages(body.sectionKey, item, "当前条目");
+      // Other reading sections can preview text without using an image library.
+      if (errors.length && (body.bodyImages?.length || !Array.isArray(body.bodyImages))) throw new Error(errors[0]);
+      for (const link of rendered.links) {
+        if (link.startsWith(bodyImageRoot) && !(body.bodyImages || []).includes(link)) throw new Error("此图片不在当前条目的图片库，请重新上传或插入。");
+      }
+      jsonResponse(response, 200, { ok: true, ...rendered });
+    }
     catch(error) { throw clientError(error.message,422); }
     return;
   }
@@ -1837,6 +1946,39 @@ async function handleApi(request, response, pathname) {
       }
     });
     jsonResponse(response, 200, { ok: true, ...result, message: "头像已从本地草稿中移除。" });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/body-image") {
+    const body = await readBody(request);
+    const result = await enqueue(async () => {
+      const current = await readWorkingContent();
+      if (!body.baseRevision || current.revision !== body.baseRevision) throw clientError("内容已变化，请重新载入后再上传正文图片。", 409);
+      let upload;
+      try { upload = decodeBodyImageUpload(body.sectionKey, body.itemId, body.mimeType, body.data); }
+      catch (error) { throw clientError(error.message, 422); }
+      const parsed = parseBodyImagePath(upload.url);
+      const target = resolve(draftBodyImageDirectory, parsed.relativePath);
+      if (!(await exists(target))) await atomicWrite(target, upload.bytes);
+      return { url: upload.url, width: upload.width, height: upload.height };
+    });
+    jsonResponse(response, 200, { ok: true, ...result });
+    return;
+  }
+
+  if (request.method === "DELETE" && pathname === "/api/body-image") {
+    const body = await readBody(request);
+    const parsed = parseBodyImagePath(body.url);
+    if (!parsed || !bodyImageSections.includes(body.sectionKey) || typeof body.itemId !== "string" || parsed.owner !== bodyImageOwner(body.sectionKey, body.itemId)) {
+      throw clientError("正文图片不属于此条目。", 422);
+    }
+    await enqueue(async () => {
+      const current = await readWorkingContent();
+      if (!body.baseRevision || current.revision !== body.baseRevision) throw clientError("内容已变化，请重新载入后再移除正文图片。", 409);
+      if (bodyImageReferences(current.content).has(body.url)) throw clientError("这张图片仍在已保存的草稿中使用。", 409);
+      await rm(resolve(draftBodyImageDirectory, parsed.relativePath), { force: true });
+    });
+    jsonResponse(response, 200, { ok: true });
     return;
   }
 
@@ -1964,6 +2106,8 @@ const server = http.createServer(async (request, response) => {
       const bytes = await readFile(resolve(repositoryRoot, "images", avatar));
       response.writeHead(200, { "Content-Type": mimeTypes[extname(avatar).toLowerCase()] || "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
       response.end(request.method === "HEAD" ? undefined : bytes);
+    } else if (url.pathname.startsWith("/preview/body-images/")) {
+      await serveBodyImagePreview(request, response, url);
     } else if (url.pathname.startsWith("/preview/talk-documents/")) {
       await serveTalkDocumentPreview(request, response, url);
     } else if (request.method === "GET" || request.method === "HEAD") {
@@ -2007,6 +2151,7 @@ if (recoveryArgument >= 0) {
     try {
       const startupContent = await readWorkingContent();
       await pruneDraftTalkDocuments(startupContent.content);
+      await pruneDraftBodyImages(startupContent.content);
     } catch (error) {
       console.warn(`无法清理旧的本地讲义缓存：${error.message}`);
     }

@@ -262,7 +262,8 @@
       "showToc": true,
       "pageSlug": "convexopt",
       "listDisplay": "full",
-      "archived": false
+      "archived": false,
+      "series": ""
     },
     {
       "id": "notes-c399e139-587c-4344-a80f-1f28921e8301",
@@ -339,33 +340,10 @@
       ]
     },
     {
-      "id": "outsideresearch-mwr43lfw",
-      "title": "关于考试不考的数学",
-      "summary": "暂略，待补充。",
-      "highlights": [
-        "暂略，待补充。"
-      ],
-      "tags": [
-        "数学"
-      ],
-      "links": [],
-      "documentPages": [],
-      "featured": false,
-      "published": true,
-      "date": "2026年11月22日",
-      "course": "数学",
-      "readingMode": "auto",
-      "bodyFormat": "markdown",
-      "body": "",
-      "showToc": true
-    },
-    {
       "id": "outsideresearch-mwr443ho",
       "title": "关于体育运动",
-      "summary": "暂略，待补充。",
-      "highlights": [
-        "暂略，待补充。"
-      ],
+      "summary": "",
+      "highlights": [],
       "tags": [
         "体育运动"
       ],
@@ -381,7 +359,8 @@
       "showToc": true,
       "pageSlug": "taekwondo",
       "listDisplay": "full",
-      "archived": false
+      "archived": false,
+      "series": ""
     }
   ],
   "skills": [],

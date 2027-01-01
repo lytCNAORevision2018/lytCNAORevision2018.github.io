@@ -303,13 +303,14 @@
       "published": true,
       "date": "",
       "showInCv": false,
-      "course": "",
+      "course": "反问题",
       "readingMode": "page",
       "pageSlug": "inverse-problem",
       "bodyFormat": "markdown",
       "body": "",
       "showToc": true,
-      "archived": false
+      "archived": false,
+      "series": ""
     }
   ],
   "outsideResearch": [
